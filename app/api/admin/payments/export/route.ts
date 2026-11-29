@@ -54,12 +54,8 @@ export async function GET(request: NextRequest) {
   const bookingIds = [...new Set(payments.map((row) => row.booking_id))];
 
   const [bookingsResult, refundsResult] = await Promise.all([
-    bookingIds.length
-      ? supabase.from('bookings').select('id, customer_name, customer_phone').in('id', bookingIds)
-      : Promise.resolve({ data: [], error: null }),
-    paymentIds.length
-      ? supabase.from('refunds').select('payment_id, amount, status').in('payment_id', paymentIds)
-      : Promise.resolve({ data: [], error: null })
+    supabase.from('bookings').select('id, customer_name, customer_phone').in('id', bookingIds),
+    supabase.from('refunds').select('payment_id, amount, status').in('payment_id', paymentIds)
   ]);
 
   if (bookingsResult.error || refundsResult.error) {
