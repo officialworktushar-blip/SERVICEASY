@@ -83,6 +83,10 @@ export const responderLocationSchema = z.object({
   speed: z.number().min(0).max(200).nullable().optional()
 });
 
+export const tripStatusUpdateSchema = z.object({
+  status: z.enum(['on_the_way', 'arrived', 'picked_up', 'completed', 'cancelled'])
+});
+
 export const categorySchema = z.object({
   name: z.string().trim().min(2).max(80),
   slug: z.string().trim().min(2).max(80).regex(/^[a-z0-9-]+$/),
@@ -160,6 +164,11 @@ export const settingsMutationSchema = z
       .int()
       .min(1)
       .max(100),
+    expandEverySeconds: z
+      .number({ invalid_type_error: 'Enter a valid expansion interval' })
+      .int()
+      .min(15)
+      .max(600),
     maxRadiusKm: z
       .number({ invalid_type_error: 'Enter a valid max radius' })
       .int()

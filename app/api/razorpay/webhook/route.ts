@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { razorpayWebhookSchema, zodMessage } from '@/lib/validation';
+import { runDispatchForBooking } from '@/src/lib/dispatch';
 import { verifyHmacSha256 } from '@/src/lib/payments/signature';
 import {
   handlePaymentCaptured,
   handlePaymentFailed,
-  handleRefundProcessed
+  handleRefundProcessed,
+  type WebhookResult
 } from '@/src/lib/payments/webhook';
-
-type ProcessingResult = { ok: boolean; status: string };
 
 export async function POST(request: Request) {
   const signature = request.headers.get('x-razorpay-signature');
@@ -40,11 +40,20 @@ export async function POST(request: Request) {
   }
 
   const { event, payload: webhookPayload } = parsed.data;
-  let result: ProcessingResult = { ok: true, status: 'ignored' };
+  let result: WebhookResult = { ok: true, status: 'ignored' };
 
   try {
     if (event === 'payment.captured' && webhookPayload.payment) {
       result = await handlePaymentCaptured(webhookPayload.payment.entity);
+      if (result.bookingId) {
+        try {
+          await runDispatchForBooking(result.bookingId);
+        } catch {
+          console.error('[razorpay-webhook] immediate dispatch failed', {
+            bookingId: result.bookingId
+          });
+        }
+      }
     } else if (event === 'payment.failed' && webhookPayload.payment) {
       result = await handlePaymentFailed(webhookPayload.payment.entity);
     } else if (event === 'refund.processed' && webhookPayload.refund) {

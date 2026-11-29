@@ -109,6 +109,20 @@ export function SettingsForm({ settings, updatedAt }: { settings: AppSettings; u
               {fieldErrors.radiusStepKm && <p className="text-xs text-emergency-700">{fieldErrors.radiusStepKm}</p>}
             </div>
             <div className="space-y-2">
+              <Label htmlFor="expandEverySeconds">Expand every (seconds)</Label>
+              <Input
+                id="expandEverySeconds"
+                type="number"
+                min={15}
+                max={600}
+                value={Number.isNaN(form.expandEverySeconds) ? '' : form.expandEverySeconds}
+                onChange={(event) => setNumber('expandEverySeconds', event.target.value)}
+              />
+              {fieldErrors.expandEverySeconds && (
+                <p className="text-xs text-emergency-700">{fieldErrors.expandEverySeconds}</p>
+              )}
+            </div>
+            <div className="space-y-2">
               <Label htmlFor="maxRadiusKm">Max radius (km)</Label>
               <Input
                 id="maxRadiusKm"

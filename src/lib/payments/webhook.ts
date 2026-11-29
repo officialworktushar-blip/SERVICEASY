@@ -22,6 +22,7 @@ export type WebhookResult = {
     | 'unknown_order'
     | 'unknown_payment'
     | 'ignored';
+  bookingId?: string;
 };
 
 const rpcResultSchema = z.object({
@@ -92,9 +93,18 @@ async function recordPaymentEvent(
     return { ok: true, status: 'unknown_order' };
   }
 
-  if (result.data.dispatch === 'started') return { ok: true, status: 'dispatch_started' };
-  if (result.data.dispatch === 'already_started') return { ok: true, status: 'dispatch_already_started' };
-  return { ok: true, status: result.data.status === 'recorded' ? 'recorded' : 'already_recorded' };
+  const bookingId = result.data.booking_id;
+  if (result.data.dispatch === 'started') {
+    return { ok: true, status: 'dispatch_started', bookingId };
+  }
+  if (result.data.dispatch === 'already_started') {
+    return { ok: true, status: 'dispatch_already_started', bookingId };
+  }
+  return {
+    ok: true,
+    status: result.data.status === 'recorded' ? 'recorded' : 'already_recorded',
+    bookingId
+  };
 }
 
 export function handlePaymentCaptured(entity: PaymentEntity) {

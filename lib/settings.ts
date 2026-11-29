@@ -6,6 +6,7 @@ export type AppSettings = {
   bookingFee: number;
   initialRadiusKm: number;
   radiusStepKm: number;
+  expandEverySeconds: number;
   maxRadiusKm: number;
   notifyCount: number;
   acceptTimeoutSeconds: number;
@@ -17,6 +18,7 @@ export const defaultSettings: AppSettings = {
   bookingFee: 49,
   initialRadiusKm: 5,
   radiusStepKm: 5,
+  expandEverySeconds: 60,
   maxRadiusKm: 20,
   notifyCount: 5,
   acceptTimeoutSeconds: 60,
@@ -64,6 +66,7 @@ export async function getAppSettings(): Promise<AppSettings> {
     bookingFee: numberOr(booking.amount, defaultSettings.bookingFee),
     initialRadiusKm: numberOr(radii.initial_km, firstLegacyKm ?? defaultSettings.initialRadiusKm),
     radiusStepKm: numberOr(radii.step_km, defaultSettings.radiusStepKm),
+    expandEverySeconds: numberOr(radii.expand_every_seconds, defaultSettings.expandEverySeconds),
     maxRadiusKm: numberOr(radii.max_km, lastLegacyKm ?? defaultSettings.maxRadiusKm),
     notifyCount: numberOr(notify.count, defaultSettings.notifyCount),
     acceptTimeoutSeconds: numberOr(accept.seconds, defaultSettings.acceptTimeoutSeconds),
@@ -88,7 +91,7 @@ export async function saveAppSettings(values: AppSettings, adminId: string) {
         initial_km: values.initialRadiusKm,
         step_km: values.radiusStepKm,
         max_km: values.maxRadiusKm,
-        expand_every_seconds: 60
+        expand_every_seconds: values.expandEverySeconds
       },
       description: 'Dispatch search radii and expansion interval.'
     },

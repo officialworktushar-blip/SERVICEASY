@@ -613,6 +613,10 @@ export interface Database {
         Args: { p_booking_id: string; p_responder_id: string };
         Returns: boolean;
       };
+      reject_booking_request: {
+        Args: { p_request_id: string; p_responder_id: string };
+        Returns: Json;
+      };
       update_trip_status: {
         Args: { p_booking_id: string; p_new_status: string; p_responder_id?: string | null };
         Returns: boolean;
@@ -628,7 +632,7 @@ export interface Database {
         Returns: boolean;
       };
       mark_stale_responders_offline: {
-        Args: Record<string, never>;
+        Args: { p_seconds?: number | null };
         Returns: number;
       };
       create_booking: {

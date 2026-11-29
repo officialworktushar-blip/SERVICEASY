@@ -15,7 +15,10 @@ Run these files in the Supabase SQL editor, in this exact order. Each file is st
 | 9 | `migrations/009_storage.sql` | Creates the private `responder-documents` bucket and owner/admin storage policies. |
 | 10 | `migrations/010_enquiries.sql` | Creates the public enquiry inbox for enquiry-only ambulance categories. |
 | 11 | `migrations/011_payments.sql` | Adds payment/refund idempotency constraints and the atomic Razorpay webhook RPC. |
-| 12 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
+| 12 | `migrations/012_dispatch.sql` | Adds dispatch request indexes and the responder reject RPC. |
+| 13 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
+
+`migrations/013_optional_cron.sql` is commented and optional. Run it only when Supabase `pg_cron` and `pg_net` should call the dispatch and stale-responder endpoints directly.
 
 ## After seeding
 
@@ -83,6 +86,13 @@ where id = 'RESPONDER_UUID';
 - `create_booking(...)` — creates a booking in `pending_payment` and returns an unguessable `tracking_token`.
 - `get_booking_by_token(token)` — the only public way to read a booking.
 - `get_hospitals_near(lat, lng, limit)` — nearby active hospitals with distance.
+
+## Responder RPCs
+
+- `accept_booking(booking_id, responder_id)` — atomically accepts a sent request and cancels competing requests.
+- `reject_booking_request(request_id, responder_id)` — rejects the caller's sent request.
+- `update_trip_status(booking_id, new_status, responder_id)` — advances an assigned trip through its allowed statuses.
+- `upsert_responder_location(lat, lng, heading, speed, accuracy)` — stores the caller's live location.
 
 ## Service-role-only RPCs
 

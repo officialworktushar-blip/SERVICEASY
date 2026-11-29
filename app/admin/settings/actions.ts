@@ -18,6 +18,7 @@ export async function saveSettingsAction(formData: FormData): Promise<ActionResu
     bookingFee: Number(formData.get('bookingFee')),
     initialRadiusKm: Number(formData.get('initialRadiusKm')),
     radiusStepKm: Number(formData.get('radiusStepKm')),
+    expandEverySeconds: Number(formData.get('expandEverySeconds')),
     maxRadiusKm: Number(formData.get('maxRadiusKm')),
     notifyCount: Number(formData.get('notifyCount')),
     acceptTimeoutSeconds: Number(formData.get('acceptTimeoutSeconds')),

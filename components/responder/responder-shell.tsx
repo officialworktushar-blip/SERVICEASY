@@ -1,11 +1,14 @@
 'use client';
 
+import { useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ClipboardList, Home, User, Wallet } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/brand-logo';
 import { Button } from '@/components/ui/button';
 import { logoutAction } from '@/lib/auth/actions';
+import { createClient } from '@/lib/supabase/client';
+import type { ResponderStatus } from '@/lib/supabase/types';
 import { cn } from '@/lib/utils';
 
 const navigation = [
@@ -25,12 +28,47 @@ const standalonePaths = new Set([
 
 export function ResponderShell({
   children,
-  userLabel
+  userLabel,
+  responderId,
+  responderStatus
 }: {
   children: React.ReactNode;
   userLabel: string;
+  responderId?: string | null;
+  responderStatus?: ResponderStatus | null;
 }) {
   const pathname = usePathname();
+  const supabase = useMemo(() => createClient(), []);
+  const lastLocationSentAt = useRef(0);
+
+  useEffect(() => {
+    if (!responderId) return;
+    if (responderStatus !== 'available' && responderStatus !== 'busy') return;
+    if (standalonePaths.has(pathname) || !navigator.geolocation) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      async (position) => {
+        if (Date.now() - lastLocationSentAt.current < 10000) return;
+        lastLocationSentAt.current = Date.now();
+
+        const { error } = await supabase.rpc('upsert_responder_location', {
+          p_lat: position.coords.latitude,
+          p_lng: position.coords.longitude,
+          p_heading: position.coords.heading,
+          p_speed: position.coords.speed,
+          p_accuracy: position.coords.accuracy
+        });
+
+        if (error) console.error('[responder] location update failed');
+      },
+      () => {
+        console.error('[responder] location permission unavailable');
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [pathname, responderId, responderStatus, supabase]);
 
   if (standalonePaths.has(pathname)) return <>{children}</>;
 
@@ -54,7 +92,10 @@ export function ResponderShell({
       >
         {navigation.map((item) => {
           const Icon = item.icon;
-          const active = item.href === '/responder' ? pathname === '/responder' : pathname.startsWith(item.href);
+          const active =
+            item.href === '/responder'
+              ? pathname === '/responder'
+              : pathname.startsWith(item.href);
           return (
             <Link
               key={item.href}

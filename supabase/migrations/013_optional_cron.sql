@@ -1,0 +1,32 @@
+-- Optional fallback for Supabase projects with pg_cron and pg_net enabled.
+-- Replace YOUR_DOMAIN and YOUR_CRON_SECRET, then run this file manually if Vercel cron is unavailable.
+-- create extension if not exists pg_cron with schema extensions;
+-- create extension if not exists pg_net with schema extensions;
+-- select extensions.cron.schedule(
+--   'serviceasy-dispatch',
+--   '*/30 * * * *',
+--   $$
+--   select extensions.net.http_post(
+--     url := 'https://YOUR_DOMAIN/api/dispatch/run',
+--     headers := jsonb_build_object(
+--       'Content-Type', 'application/json',
+--       'Authorization', 'Bearer YOUR_CRON_SECRET'
+--     ),
+--     body := '{}'::jsonb
+--   );
+--   $$
+-- );
+-- select extensions.cron.schedule(
+--   'serviceasy-stale-responders',
+--   '*/5 * * * *',
+--   $$
+--   select extensions.net.http_post(
+--     url := 'https://YOUR_DOMAIN/api/cron/stale-responders',
+--     headers := jsonb_build_object(
+--       'Content-Type', 'application/json',
+--       'Authorization', 'Bearer YOUR_CRON_SECRET'
+--     ),
+--     body := '{}'::jsonb
+--   );
+--   $$
+-- );
