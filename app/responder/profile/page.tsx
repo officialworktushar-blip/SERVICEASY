@@ -1,52 +1,59 @@
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { logoutAction } from '@/lib/auth/actions';
-import { requireResponder } from '@/lib/auth';
-import { titleCase } from '@/lib/utils';
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { ResponderProfileForm, type ProfileDocumentView } from '@/components/responder/responder-profile-form';
+import { requireRole } from '@/lib/auth';
+import { parseResponderDocuments, responderDocumentTypes } from '@/lib/responder-documents';
+import { createClient } from '@/lib/supabase/server';
 
-export const metadata = { title: 'Profile' };
+export const metadata: Metadata = { title: 'Profile' };
 
 export default async function ResponderProfilePage() {
-  const context = await requireResponder();
+  const context = await requireRole('responder');
+  const supabase = createClient();
+
+  const { data: responder } = await supabase
+    .from('responders')
+    .select('*')
+    .eq('profile_id', context.user.id)
+    .maybeSingle();
+  if (!responder) redirect('/responder/pending');
+
+  const { data: category } = responder.category_id
+    ? await supabase.from('ambulance_categories').select('id, name').eq('id', responder.category_id).maybeSingle()
+    : { data: null };
+
+  const documents = parseResponderDocuments(responder.documents);
+  const documentViews: ProfileDocumentView[] = [];
+
+  for (const type of responderDocumentTypes) {
+    const meta = documents[type];
+    if (!meta) {
+      documentViews.push({ type, status: 'pending', fileName: '', uploadedAt: '', url: null });
+      continue;
+    }
+    const { data: signed } = await supabase.storage
+      .from('responder-documents')
+      .createSignedUrl(meta.path, 60 * 60);
+    documentViews.push({
+      type,
+      status: meta.status,
+      fileName: meta.fileName,
+      uploadedAt: meta.uploadedAt,
+      reason: meta.reason,
+      url: signed?.signedUrl ?? null
+    });
+  }
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold">Profile</h1>
-        <p className="mt-1 text-sm text-navy-500">Your responder account details.</p>
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>{context.profile.full_name || 'Responder'}</CardTitle>
-          <CardDescription>Approved responder account</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-navy-400">Email</span>
-            <span className="font-medium">{context.user.email || '—'}</span>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-navy-400">Phone</span>
-            <span className="font-medium">{context.user.phone || '—'}</span>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-navy-400">Approval</span>
-            <Badge variant="success">
-              {titleCase(context.responder?.approval_status || 'pending')}
-            </Badge>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-navy-400">Status</span>
-            <span className="font-medium">{titleCase(context.responder?.status || 'offline')}</span>
-          </div>
-          <form action={logoutAction} className="pt-2">
-            <Button type="submit" variant="outline">
-              Sign out
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+    <ResponderProfileForm
+      fullName={context.profile.full_name || 'Responder'}
+      phone={context.profile.phone || context.user.phone}
+      vehicleNumber={responder.vehicle_number}
+      licenseNo={responder.license_no}
+      categoryName={category?.name ?? null}
+      approvalStatus={responder.approval_status}
+      currentStatus={responder.status}
+      documents={documentViews}
+    />
   );
 }

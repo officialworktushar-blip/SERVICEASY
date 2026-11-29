@@ -12,11 +12,14 @@ Run these files in the Supabase SQL editor, in this exact order. Each file is st
 | 6 | `migrations/006_rls.sql` | Enables RLS on every table and installs strict policies. |
 | 7 | `migrations/007_auth.sql` | Hardens signup roles, prevents role/approval self-escalation and allows pending responder registration. |
 | 8 | `migrations/008_settings.sql` | Adds responder stale timeout and migrates dispatch radius settings to the Phase 4 shape. |
-| 9 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
+| 9 | `migrations/009_storage.sql` | Creates the private `responder-documents` bucket and owner/admin storage policies. |
+| 10 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
 
 ## After seeding
 
 The seeded hospitals are clearly named `SAMPLE - ...` with placeholder coordinates near Delhi NCR, Noida and Ghaziabad. Replace or delete them from Admin → Hospitals before going live.
+
+Responder documents are private. They live in the `responder-documents` Storage bucket; only the owning responder and admins can access them, and admins view them through short-lived signed URLs.
 
 ## Create the first admin
 

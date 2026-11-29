@@ -10,6 +10,7 @@ const responderStatusPages = new Set([
   '/responder/rejected',
   '/responder/suspended'
 ]);
+const responderProfilePages = new Set(['/responder/profile']);
 
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -132,6 +133,8 @@ export async function middleware(request: NextRequest) {
   const approval = responder?.approval_status ?? 'pending';
 
   if (role !== 'responder') return redirectTo('/');
+
+  if (responderProfilePages.has(pathname)) return withCookies(response);
 
   if (responderStatusPages.has(pathname)) {
     if (approval === 'approved') return redirectTo('/responder');

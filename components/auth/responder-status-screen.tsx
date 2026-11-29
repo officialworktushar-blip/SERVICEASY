@@ -49,6 +49,9 @@ export function ResponderStatusScreen({ status, email }: { status: Status; email
         <CardContent className="space-y-4">
           {email && <p className="text-sm text-navy-600">Signed in as {email}</p>}
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
+            <Button asChild variant="default">
+              <Link href="/responder/profile">Manage documents</Link>
+            </Button>
             <Button asChild variant="outline">
               <Link href="/">Back to home</Link>
             </Button>

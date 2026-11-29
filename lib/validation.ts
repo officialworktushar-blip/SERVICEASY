@@ -82,12 +82,16 @@ export const hospitalSchema = z.object({
 });
 
 export const ambulanceSchema = z.object({
-  vehicleNumber: z.string().trim().min(4).max(30),
-  categoryId: z.string().uuid(),
+  vehicleNumber: z
+    .string()
+    .trim()
+    .min(4, 'Enter a vehicle number')
+    .max(30, 'Vehicle number is too long'),
+  categoryId: z.string().uuid('Select a category'),
   responderId: z.string().uuid().optional().nullable(),
   stationAddress: z.string().trim().max(300).optional().nullable(),
-  stationLat: z.number().min(-90).max(90),
-  stationLng: z.number().min(-180).max(180),
+  stationLat: z.number({ invalid_type_error: 'Place the station on the map' }).min(-90).max(90),
+  stationLng: z.number({ invalid_type_error: 'Place the station on the map' }).min(-180).max(180),
   isActive: z.boolean().default(true)
 });
 
@@ -192,6 +196,50 @@ export const hospitalImportRowSchema = z.object({
   lng: csvLongitude,
   isActive: csvBoolean
 });
+
+export const ambulanceCreateSchema = ambulanceSchema;
+export const ambulanceUpdateSchema = ambulanceSchema.extend({ id: z.string().uuid() });
+export const ambulanceToggleSchema = z.object({
+  id: z.string().uuid(),
+  isActive: z.boolean()
+});
+
+export const documentTypeSchema = z.enum(['license', 'rc', 'permit', 'id']);
+
+export const responderModerationSchema = z
+  .object({
+    id: z.string().uuid(),
+    action: z.enum(['approve', 'reject', 'suspend', 'reactivate']),
+    reason: z.string().trim().min(3).max(300).optional()
+  })
+  .refine((value) => value.action !== 'reject' || Boolean(value.reason), {
+    path: ['reason'],
+    message: 'Enter a rejection reason'
+  });
+
+export const responderDocumentUploadSchema = z.object({
+  documentType: documentTypeSchema,
+  path: z
+    .string()
+    .trim()
+    .regex(
+      /^[0-9a-f-]{36}\/(license|rc|permit|id)\/[A-Za-z0-9._-]+$/,
+      'Invalid upload path'
+    ),
+  fileName: z.string().trim().min(1).max(200)
+});
+
+export const documentVerificationSchema = z
+  .object({
+    responderId: z.string().uuid(),
+    documentType: documentTypeSchema,
+    status: z.enum(['verified', 'rejected']),
+    reason: z.string().trim().min(3).max(300).optional()
+  })
+  .refine((value) => value.status !== 'rejected' || Boolean(value.reason), {
+    path: ['reason'],
+    message: 'Enter a rejection reason'
+  });
 
 export const paymentOrderSchema = z.object({
   bookingId: z.string().uuid()
