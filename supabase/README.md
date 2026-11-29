@@ -1,0 +1,77 @@
+# SERVICEASY database setup
+
+Run these files in the Supabase SQL editor, in this exact order. Each file is standalone and safe to re-run.
+
+| Order | File | Purpose |
+| --- | --- | --- |
+| 1 | `migrations/001_extensions.sql` | Enables PostGIS and pgcrypto. |
+| 2 | `migrations/002_enums.sql` | Creates all PostgreSQL enum types. |
+| 3 | `migrations/003_tables.sql` | Creates tables, geography columns, GIST and foreign-key/status indexes. |
+| 4 | `migrations/004_functions.sql` | Triggers, authorization helpers, dispatch/atomic accept/trip/location/RPC functions. |
+| 5 | `migrations/005_realtime.sql` | Adds live tables to `supabase_realtime` and enables full replica identity. |
+| 6 | `migrations/006_rls.sql` | Enables RLS on every table and installs strict policies. |
+| 7 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
+
+## After seeding
+
+The seeded hospitals are clearly named `SAMPLE - ...` with placeholder coordinates near Delhi NCR, Noida and Ghaziabad. Replace or delete them from Admin → Hospitals before going live.
+
+## Create the first admin
+
+1. In Supabase Studio, open **Authentication → Users → Add user** and create the admin account (email + password or phone).
+2. Confirm the user if email confirmation is enabled.
+3. The `handle_new_user` trigger creates its profile automatically. Promote it:
+
+```sql
+update public.profiles
+set role = 'admin', updated_at = now()
+where id = (select id from auth.users where email = 'admin@example.com');
+```
+
+4. Verify:
+
+```sql
+select id, email from auth.users where email = 'admin@example.com';
+select id, role, full_name, phone from public.profiles where role = 'admin';
+```
+
+If that admin should also appear as a responder in dispatch, create its responder record:
+
+```sql
+insert into public.responders (profile_id, approval_status, status, vehicle_number, category_id)
+select p.id, 'approved', 'offline', 'DL-00-AA-0000', c.id
+from public.profiles p
+cross join public.ambulance_categories c
+where p.role = 'admin' and c.slug = 'bls'
+on conflict (profile_id) do nothing;
+```
+
+## Create an approved responder account
+
+```sql
+update public.profiles set role = 'responder' where id = (
+  select id from auth.users where phone = '+919999999999'
+);
+
+insert into public.responders (profile_id, approval_status, status, vehicle_number, category_id)
+select p.id, 'approved', 'offline', 'DL-01-AB-1234', c.id
+from public.profiles p
+cross join public.ambulance_categories c
+where p.phone = '+919999999999' and c.slug = 'bls'
+on conflict (profile_id) do nothing;
+```
+
+## Public RPCs
+
+- `create_booking(...)` — creates a booking in `pending_payment` and returns an unguessable `tracking_token`.
+- `get_booking_by_token(token)` — the only public way to read a booking.
+- `get_hospitals_near(lat, lng, limit)` — nearby active hospitals with distance.
+
+## Service-role-only RPCs
+
+- `confirm_booking_payment(...)` — called by the Razorpay webhook after signature verification.
+- `find_nearby_responders(...)` — PostGIS candidate query for dispatch.
+- `mark_stale_responders_offline()` — called by the stale-location cron.
+- `consume_rate_limit(...)` — database-backed rate limiting.
+
+Never call the service-role-only RPCs from the browser.

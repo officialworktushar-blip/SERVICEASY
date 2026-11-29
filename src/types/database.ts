@@ -1,0 +1,659 @@
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+export type UserRole = 'customer' | 'responder' | 'admin';
+export type BookingStatus =
+  | 'pending_payment'
+  | 'searching'
+  | 'accepted'
+  | 'on_the_way'
+  | 'arrived'
+  | 'picked_up'
+  | 'completed'
+  | 'cancelled'
+  | 'no_ambulance_found';
+export type ResponderStatus = 'offline' | 'available' | 'busy';
+export type RequestStatus = 'sent' | 'accepted' | 'rejected' | 'expired' | 'cancelled';
+export type PaymentStatus = 'created' | 'paid' | 'failed' | 'refunded' | 'partially_refunded';
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+export type DocumentsStatus = ApprovalStatus;
+
+export interface Database {
+  public: {
+    Tables: {
+      profiles: {
+        Row: {
+          id: string;
+          role: UserRole;
+          full_name: string | null;
+          phone: string | null;
+          avatar_url: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id: string;
+          role?: UserRole;
+          full_name?: string | null;
+          phone?: string | null;
+          avatar_url?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          role?: UserRole;
+          full_name?: string | null;
+          phone?: string | null;
+          avatar_url?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      ambulance_categories: {
+        Row: {
+          id: string;
+          name: string;
+          slug: string;
+          description: string;
+          icon: string;
+          base_price: number;
+          per_km_price: number;
+          is_active: boolean;
+          is_enquiry_only: boolean;
+          sort_order: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          slug: string;
+          description?: string;
+          icon?: string;
+          base_price?: number;
+          per_km_price?: number;
+          is_active?: boolean;
+          is_enquiry_only?: boolean;
+          sort_order?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          name?: string;
+          slug?: string;
+          description?: string;
+          icon?: string;
+          base_price?: number;
+          per_km_price?: number;
+          is_active?: boolean;
+          is_enquiry_only?: boolean;
+          sort_order?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      responders: {
+        Row: {
+          id: string;
+          profile_id: string;
+          approval_status: ApprovalStatus;
+          status: ResponderStatus;
+          vehicle_number: string;
+          category_id: string | null;
+          license_no: string | null;
+          documents: Json;
+          last_seen_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          profile_id: string;
+          approval_status?: ApprovalStatus;
+          status?: ResponderStatus;
+          vehicle_number: string;
+          category_id?: string | null;
+          license_no?: string | null;
+          documents?: Json;
+          last_seen_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          approval_status?: ApprovalStatus;
+          status?: ResponderStatus;
+          vehicle_number?: string;
+          category_id?: string | null;
+          license_no?: string | null;
+          documents?: Json;
+          last_seen_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      ambulances: {
+        Row: {
+          id: string;
+          category_id: string;
+          vehicle_number: string;
+          responder_id: string | null;
+          station_address: string | null;
+          station_lat: number;
+          station_lng: number;
+          station_location: string | null;
+          is_active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          category_id: string;
+          vehicle_number: string;
+          responder_id?: string | null;
+          station_address?: string | null;
+          station_lat: number;
+          station_lng: number;
+          station_location?: string | null;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          category_id?: string;
+          vehicle_number?: string;
+          responder_id?: string | null;
+          station_address?: string | null;
+          station_lat?: number;
+          station_lng?: number;
+          station_location?: string | null;
+          is_active?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      responder_locations: {
+        Row: {
+          responder_id: string;
+          lat: number;
+          lng: number;
+          location: string | null;
+          heading: number | null;
+          speed: number | null;
+          accuracy: number | null;
+          updated_at: string;
+        };
+        Insert: {
+          responder_id: string;
+          lat: number;
+          lng: number;
+          location?: string | null;
+          heading?: number | null;
+          speed?: number | null;
+          accuracy?: number | null;
+          updated_at?: string;
+        };
+        Update: {
+          lat?: number;
+          lng?: number;
+          location?: string | null;
+          heading?: number | null;
+          speed?: number | null;
+          accuracy?: number | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      responder_location_history: {
+        Row: {
+          id: string;
+          responder_id: string;
+          lat: number;
+          lng: number;
+          location: string | null;
+          heading: number | null;
+          speed: number | null;
+          accuracy: number | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          responder_id: string;
+          lat: number;
+          lng: number;
+          location?: string | null;
+          heading?: number | null;
+          speed?: number | null;
+          accuracy?: number | null;
+          created_at?: string;
+        };
+        Update: {
+          responder_id?: string;
+          lat?: number;
+          lng?: number;
+          location?: string | null;
+          heading?: number | null;
+          speed?: number | null;
+          accuracy?: number | null;
+        };
+        Relationships: [];
+      };
+      hospitals: {
+        Row: {
+          id: string;
+          name: string;
+          address: string;
+          phone: string | null;
+          type: string;
+          emergency_available: boolean;
+          lat: number;
+          lng: number;
+          location: string | null;
+          is_active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          address: string;
+          phone?: string | null;
+          type?: string;
+          emergency_available?: boolean;
+          lat: number;
+          lng: number;
+          location?: string | null;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          name?: string;
+          address?: string;
+          phone?: string | null;
+          type?: string;
+          emergency_available?: boolean;
+          lat?: number;
+          lng?: number;
+          location?: string | null;
+          is_active?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      bookings: {
+        Row: {
+          id: string;
+          tracking_token: string;
+          customer_id: string | null;
+          customer_name: string;
+          customer_phone: string;
+          category_id: string;
+          pickup_lat: number;
+          pickup_lng: number;
+          pickup_address: string;
+          pickup_location: string | null;
+          hospital_id: string | null;
+          destination_text: string | null;
+          destination_lat: number | null;
+          destination_lng: number | null;
+          destination_location: string | null;
+          distance_km: number;
+          estimated_fare: number;
+          booking_fee: number;
+          status: BookingStatus;
+          assigned_responder_id: string | null;
+          search_radius_km: number;
+          search_started_at: string | null;
+          accepted_at: string | null;
+          on_the_way_at: string | null;
+          arrived_at: string | null;
+          picked_up_at: string | null;
+          completed_at: string | null;
+          cancelled_at: string | null;
+          refund_flagged: boolean;
+          cancellation_reason: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          tracking_token?: string;
+          customer_id?: string | null;
+          customer_name: string;
+          customer_phone: string;
+          category_id: string;
+          pickup_lat: number;
+          pickup_lng: number;
+          pickup_address: string;
+          pickup_location?: string | null;
+          hospital_id?: string | null;
+          destination_text?: string | null;
+          destination_lat?: number | null;
+          destination_lng?: number | null;
+          destination_location?: string | null;
+          distance_km?: number;
+          estimated_fare?: number;
+          booking_fee?: number;
+          status?: BookingStatus;
+          assigned_responder_id?: string | null;
+          search_radius_km?: number;
+          search_started_at?: string | null;
+          accepted_at?: string | null;
+          on_the_way_at?: string | null;
+          arrived_at?: string | null;
+          picked_up_at?: string | null;
+          completed_at?: string | null;
+          cancelled_at?: string | null;
+          refund_flagged?: boolean;
+          cancellation_reason?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          tracking_token?: string;
+          customer_id?: string | null;
+          customer_name?: string;
+          customer_phone?: string;
+          category_id?: string;
+          pickup_lat?: number;
+          pickup_lng?: number;
+          pickup_address?: string;
+          hospital_id?: string | null;
+          destination_text?: string | null;
+          destination_lat?: number | null;
+          destination_lng?: number | null;
+          distance_km?: number;
+          estimated_fare?: number;
+          booking_fee?: number;
+          status?: BookingStatus;
+          assigned_responder_id?: string | null;
+          search_radius_km?: number;
+          search_started_at?: string | null;
+          accepted_at?: string | null;
+          on_the_way_at?: string | null;
+          arrived_at?: string | null;
+          picked_up_at?: string | null;
+          completed_at?: string | null;
+          cancelled_at?: string | null;
+          refund_flagged?: boolean;
+          cancellation_reason?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      booking_requests: {
+        Row: {
+          id: string;
+          booking_id: string;
+          responder_id: string;
+          status: RequestStatus;
+          distance_km: number;
+          sent_at: string;
+          expires_at: string | null;
+          responded_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          booking_id: string;
+          responder_id: string;
+          status?: RequestStatus;
+          distance_km?: number;
+          sent_at?: string;
+          expires_at?: string | null;
+          responded_at?: string | null;
+        };
+        Update: {
+          status?: RequestStatus;
+          distance_km?: number;
+          expires_at?: string | null;
+          responded_at?: string | null;
+        };
+        Relationships: [];
+      };
+      payments: {
+        Row: {
+          id: string;
+          booking_id: string;
+          razorpay_order_id: string;
+          razorpay_payment_id: string | null;
+          amount: number;
+          currency: string;
+          status: PaymentStatus;
+          raw: Json;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          booking_id: string;
+          razorpay_order_id: string;
+          razorpay_payment_id?: string | null;
+          amount: number;
+          currency?: string;
+          status?: PaymentStatus;
+          raw?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          razorpay_payment_id?: string | null;
+          amount?: number;
+          status?: PaymentStatus;
+          raw?: Json;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      refunds: {
+        Row: {
+          id: string;
+          payment_id: string;
+          booking_id: string;
+          amount: number;
+          reason: string;
+          status: 'pending' | 'processed' | 'failed';
+          razorpay_refund_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          payment_id: string;
+          booking_id: string;
+          amount: number;
+          reason: string;
+          status?: 'pending' | 'processed' | 'failed';
+          razorpay_refund_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          status?: 'pending' | 'processed' | 'failed';
+          razorpay_refund_id?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      settings: {
+        Row: {
+          key: string;
+          value: Json;
+          description: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          key: string;
+          value: Json;
+          description?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          value?: Json;
+          description?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      audit_logs: {
+        Row: {
+          id: string;
+          admin_id: string | null;
+          action: string;
+          entity_type: string;
+          entity_id: string | null;
+          changes: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          admin_id?: string | null;
+          action: string;
+          entity_type: string;
+          entity_id?: string | null;
+          changes?: Json;
+          created_at?: string;
+        };
+        Update: {
+          action?: string;
+          entity_type?: string;
+          entity_id?: string | null;
+          changes?: Json;
+        };
+        Relationships: [];
+      };
+      rate_limits: {
+        Row: {
+          key: string;
+          count: number;
+          window_start: string;
+        };
+        Insert: {
+          key: string;
+          count?: number;
+          window_start?: string;
+        };
+        Update: {
+          count?: number;
+          window_start?: string;
+        };
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: {
+      is_admin: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      is_responder: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      consume_rate_limit: {
+        Args: { p_key: string; p_limit: number; p_window_seconds: number };
+        Returns: boolean;
+      };
+      get_hospitals_near: {
+        Args: { p_lat: number; p_lng: number; p_limit?: number };
+        Returns: {
+          id: string;
+          name: string;
+          address: string;
+          phone: string | null;
+          type: string;
+          emergency_available: boolean;
+          lat: number;
+          lng: number;
+          distance_km: number;
+        }[];
+      };
+      find_nearby_responders: {
+        Args: { p_booking_id: string; p_radius_km: number; p_limit?: number };
+        Returns: {
+          responder_id: string;
+          distance_km: number;
+          lat: number;
+          lng: number;
+        }[];
+      };
+      accept_booking: {
+        Args: { p_booking_id: string; p_responder_id: string };
+        Returns: boolean;
+      };
+      update_trip_status: {
+        Args: { p_booking_id: string; p_new_status: string; p_responder_id?: string | null };
+        Returns: boolean;
+      };
+      upsert_responder_location: {
+        Args: {
+          p_lat: number;
+          p_lng: number;
+          p_heading?: number | null;
+          p_speed?: number | null;
+          p_accuracy?: number | null;
+        };
+        Returns: boolean;
+      };
+      mark_stale_responders_offline: {
+        Args: Record<string, never>;
+        Returns: number;
+      };
+      create_booking: {
+        Args: {
+          p_customer_name: string;
+          p_customer_phone: string;
+          p_category_id: string;
+          p_pickup_lat: number;
+          p_pickup_lng: number;
+          p_pickup_address: string;
+          p_hospital_id?: string | null;
+          p_destination_text?: string | null;
+          p_destination_lat?: number | null;
+          p_destination_lng?: number | null;
+          p_distance_km?: number;
+          p_estimated_fare?: number;
+          p_booking_fee?: number;
+        };
+        Returns: Json;
+      };
+      confirm_booking_payment: {
+        Args: {
+          p_booking_id: string;
+          p_razorpay_order_id: string;
+          p_razorpay_payment_id: string;
+          p_amount: number;
+          p_raw?: Json;
+        };
+        Returns: Json;
+      };
+      get_booking_by_token: {
+        Args: { p_token: string };
+        Returns: Json;
+      };
+    };
+    Enums: {
+      user_role: UserRole;
+      booking_status: BookingStatus;
+      responder_status: ResponderStatus;
+      request_status: RequestStatus;
+      payment_status: PaymentStatus;
+      approval_status: ApprovalStatus;
+    };
+    CompositeTypes: Record<string, never>;
+  };
+}
+
+export type Profile = Database['public']['Tables']['profiles']['Row'];
+export type AmbulanceCategory = Database['public']['Tables']['ambulance_categories']['Row'];
+export type Responder = Database['public']['Tables']['responders']['Row'];
+export type Ambulance = Database['public']['Tables']['ambulances']['Row'];
+export type ResponderLocation = Database['public']['Tables']['responder_locations']['Row'];
+export type Hospital = Database['public']['Tables']['hospitals']['Row'];
+export type Booking = Database['public']['Tables']['bookings']['Row'];
+export type BookingRequest = Database['public']['Tables']['booking_requests']['Row'];
+export type Payment = Database['public']['Tables']['payments']['Row'];
+export type Refund = Database['public']['Tables']['refunds']['Row'];
+export type Setting = Database['public']['Tables']['settings']['Row'];
+export type AuditLog = Database['public']['Tables']['audit_logs']['Row'];

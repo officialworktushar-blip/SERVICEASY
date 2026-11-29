@@ -58,7 +58,7 @@ export async function middleware(request: NextRequest) {
   if (pathname.startsWith('/responder')) {
     const { data: responder } = await supabase
       .from('responders')
-      .select('approved, suspended')
+      .select('approval_status')
       .eq('profile_id', user.id)
       .maybeSingle();
 
@@ -69,7 +69,7 @@ export async function middleware(request: NextRequest) {
     ) {
       return NextResponse.redirect(new URL('/', request.url));
     }
-    if (responder && (!responder.approved || responder.suspended)) {
+    if (responder && responder.approval_status !== 'approved') {
       return NextResponse.redirect(new URL('/responder/pending', request.url));
     }
   }
