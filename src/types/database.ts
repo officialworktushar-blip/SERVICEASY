@@ -409,6 +409,37 @@ export interface Database {
         };
         Relationships: [];
       };
+      enquiries: {
+        Row: {
+          id: string;
+          category_id: string;
+          name: string;
+          phone: string;
+          details: string;
+          status: 'new' | 'contacted' | 'closed';
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          category_id: string;
+          name: string;
+          phone: string;
+          details: string;
+          status?: 'new' | 'contacted' | 'closed';
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          category_id?: string;
+          name?: string;
+          phone?: string;
+          details?: string;
+          status?: 'new' | 'contacted' | 'closed';
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       payments: {
         Row: {
           id: string;
@@ -653,6 +684,7 @@ export type ResponderLocation = Database['public']['Tables']['responder_location
 export type Hospital = Database['public']['Tables']['hospitals']['Row'];
 export type Booking = Database['public']['Tables']['bookings']['Row'];
 export type BookingRequest = Database['public']['Tables']['booking_requests']['Row'];
+export type Enquiry = Database['public']['Tables']['enquiries']['Row'];
 export type Payment = Database['public']['Tables']['payments']['Row'];
 export type Refund = Database['public']['Tables']['refunds']['Row'];
 export type Setting = Database['public']['Tables']['settings']['Row'];

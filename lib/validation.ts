@@ -5,6 +5,11 @@ export const phoneSchema = z
   .trim()
   .regex(/^\+?[0-9]{10,15}$/, 'Enter a valid phone number');
 
+export const indianPhoneSchema = z.preprocess(
+  (value) => (typeof value === 'string' ? value.replace(/[\s()-]/g, '') : value),
+  z.string().regex(/^(?:\+?91)?[6-9]\d{9}$/, 'Enter a valid Indian mobile number')
+);
+
 export const coordinatesSchema = z.object({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180)
@@ -30,22 +35,42 @@ export const quoteSchema = z.object({
   destinationLng: z.number().min(-180).max(180).optional().nullable()
 });
 
+export const contactDetailsSchema = z.object({
+  customerName: z.string().trim().min(2, 'Enter the contact name').max(80),
+  customerPhone: indianPhoneSchema,
+  relationship: z.enum(['self', 'family', 'friend', 'colleague', 'other']),
+  conditionNote: z.string().trim().max(500, 'Keep the note under 500 characters').optional()
+});
+
 export const bookingCreateSchema = quoteSchema.extend({
-  customerName: z.string().trim().min(2).max(80),
-  customerPhone: phoneSchema,
+  ...contactDetailsSchema.shape,
   pickupAddress: z.string().trim().min(5).max(300),
   destinationText: z.string().trim().min(2).max(300)
 });
 
+export const enquiryCreateSchema = z.object({
+  categoryId: z.string().uuid(),
+  name: z.string().trim().min(2, 'Enter your name').max(120),
+  phone: indianPhoneSchema,
+  details: z.string().trim().min(10, 'Add a few details about your request').max(2000)
+});
+
+export const trackingTokenSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-f0-9]{16,64}$/i, 'Invalid tracking token');
+
 export const bookingStatusSchema = z.object({
   status: z.enum([
+    'pending_payment',
     'searching',
     'accepted',
     'on_the_way',
     'arrived',
     'picked_up',
     'completed',
-    'cancelled'
+    'cancelled',
+    'no_ambulance_found'
   ]),
   reason: z.string().trim().max(300).optional()
 });
