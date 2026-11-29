@@ -10,7 +10,8 @@ Run these files in the Supabase SQL editor, in this exact order. Each file is st
 | 4 | `migrations/004_functions.sql` | Triggers, authorization helpers, dispatch/atomic accept/trip/location/RPC functions. |
 | 5 | `migrations/005_realtime.sql` | Adds live tables to `supabase_realtime` and enables full replica identity. |
 | 6 | `migrations/006_rls.sql` | Enables RLS on every table and installs strict policies. |
-| 7 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
+| 7 | `migrations/007_auth.sql` | Hardens signup roles, prevents role/approval self-escalation and allows pending responder registration. |
+| 8 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
 
 ## After seeding
 
@@ -59,6 +60,16 @@ from public.profiles p
 cross join public.ambulance_categories c
 where p.phone = '+919999999999' and c.slug = 'bls'
 on conflict (profile_id) do nothing;
+```
+
+## Responder self-registration
+
+`/responder/register` creates the auth user with `role = responder` in metadata and a responder row with `approval_status = pending`. Migration 007 prevents users from promoting their own role or approval status. Approve an application from the admin panel or with:
+
+```sql
+update public.responders
+set approval_status = 'approved', updated_at = now()
+where id = 'RESPONDER_UUID';
 ```
 
 ## Public RPCs

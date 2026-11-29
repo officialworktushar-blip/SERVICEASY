@@ -55,9 +55,13 @@ export function SiteHeader() {
           <Badge variant="emergency" className="gap-1">
             <ShieldCheck className="h-3 w-3" /> 24/7
           </Badge>
-          {signedIn && (
+          {signedIn ? (
             <Link href="/book/track" className="text-xs font-semibold text-navy-600 hover:text-emergency">
               My trips
+            </Link>
+          ) : (
+            <Link href="/login" className="text-xs font-semibold text-navy-600 hover:text-emergency">
+              Sign in
             </Link>
           )}
           <Button asChild variant="emergency" size="sm" className="h-10 px-4">

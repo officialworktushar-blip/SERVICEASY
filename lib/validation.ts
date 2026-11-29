@@ -113,6 +113,55 @@ export const paymentOrderSchema = z.object({
   bookingId: z.string().uuid()
 });
 
+export const loginSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, 'Enter your email address')
+    .email('Enter a valid email address'),
+  password: z.string().min(1, 'Enter your password'),
+  role: z.enum(['admin', 'responder', 'customer']).optional(),
+  next: z.string().optional()
+});
+
+export const responderRegisterSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, 'Enter your full name')
+    .max(80, 'Name is too long'),
+  phone: phoneSchema,
+  email: z
+    .string()
+    .trim()
+    .min(1, 'Enter your email address')
+    .email('Enter a valid email address'),
+  password: z
+    .string()
+    .min(8, 'Use at least 8 characters for your password')
+    .max(72, 'Password is too long'),
+  vehicleNumber: z
+    .string()
+    .trim()
+    .min(4, 'Enter a valid vehicle number')
+    .max(30, 'Vehicle number is too long'),
+  categoryId: z.string().uuid('Select an ambulance category'),
+  licenseNo: z
+    .string()
+    .trim()
+    .min(3, 'Enter your driving license number')
+    .max(40, 'License number is too long')
+});
+
 export function zodMessage(error: z.ZodError) {
   return error.issues[0]?.message || 'Invalid input';
+}
+
+export function zodFieldErrors(error: z.ZodError) {
+  const errors: Record<string, string> = {};
+  error.issues.forEach((issue) => {
+    const key = String(issue.path[0] ?? 'form');
+    if (!errors[key]) errors[key] = issue.message;
+  });
+  return errors;
 }
