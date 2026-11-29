@@ -12,6 +12,7 @@ import { CategoryStep } from './steps/category-step';
 import { ContactStep } from './steps/contact-step';
 import { FareStep } from './steps/fare-step';
 import { HospitalStep } from './steps/hospital-step';
+import { PaymentStep } from './payment-step';
 import { PickupStep } from './steps/pickup-step';
 
 const storageKey = 'serviceasy-booking-draft-v1';
@@ -45,10 +46,14 @@ function restoreDraft(): BookingDraft {
 
 export function BookingWizard({
   categories,
-  supportPhone
+  supportPhone,
+  razorpayKeyId,
+  resume
 }: {
   categories: BookingCategory[];
   supportPhone: string;
+  razorpayKeyId: string;
+  resume?: { token: string; amountInr: number; customerName: string } | null;
 }) {
   const [draft, setDraft] = useState<BookingDraft>(emptyBookingDraft);
   const [hydrated, setHydrated] = useState(false);
@@ -57,9 +62,18 @@ export function BookingWizard({
   const [bookingPending, startBooking] = useTransition();
 
   useEffect(() => {
-    setDraft(restoreDraft());
+    const restored = restoreDraft();
+    setDraft(
+      resume
+        ? {
+            ...restored,
+            currentStep: 5,
+            trackingToken: resume.token
+          }
+        : restored
+    );
     setHydrated(true);
-  }, []);
+  }, [resume]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -177,11 +191,12 @@ export function BookingWizard({
           setQuoteError(result.error || 'Could not create the booking.');
           return;
         }
-        patch({
+        setDraft((current) => ({
+          ...current,
           bookingId: result.bookingId,
           trackingToken: result.trackingToken,
-          quote: result.quote ?? draft.quote
-        });
+          quote: result.quote ?? current.quote
+        }));
       } catch {
         setQuoteError('Booking service is unavailable. Please try again.');
       }
@@ -216,7 +231,7 @@ export function BookingWizard({
         </Alert>
       )}
 
-      {quoteError && (
+      {quoteError && draft.currentStep !== 5 && (
         <Alert variant="emergency">
           <AlertDescription>{quoteError}</AlertDescription>
         </Alert>
@@ -270,21 +285,28 @@ export function BookingWizard({
         />
       )}
 
-      {draft.currentStep === 5 && (
+      {draft.currentStep === 5 && !draft.trackingToken && (
+        <FareStep
+          quote={draft.quote}
+          loading={quoteLoading || bookingPending}
+          error={quoteError}
+          onBack={() => goTo(4)}
+          onSubmit={submitBooking}
+        />
+      )}
+
+      {draft.currentStep === 5 && draft.trackingToken && (
         <>
-          <FareStep
-            quote={draft.quote}
-            loading={quoteLoading || bookingPending}
-            error={quoteError}
+          <PaymentStep
             trackingToken={draft.trackingToken}
-            onBack={() => goTo(4)}
-            onSubmit={submitBooking}
+            amountInr={resume?.amountInr ?? draft.quote?.bookingFee ?? 0}
+            keyId={razorpayKeyId}
+            customerName={draft.contact.customerName || resume?.customerName || ''}
+            customerPhone={draft.contact.customerPhone}
           />
-          {draft.trackingToken && (
-            <Button type="button" variant="outline" onClick={startNew} className="w-full">
-              Start another booking
-            </Button>
-          )}
+          <Button type="button" variant="outline" onClick={startNew} className="w-full">
+            Start another booking
+          </Button>
         </>
       )}
 

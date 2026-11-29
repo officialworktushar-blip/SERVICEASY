@@ -266,9 +266,108 @@ export const documentVerificationSchema = z
     message: 'Enter a rejection reason'
   });
 
-export const paymentOrderSchema = z.object({
-  bookingId: z.string().uuid()
+export const paymentOrderCreateSchema = z.object({
+  trackingToken: trackingTokenSchema
 });
+
+export const paymentVerifySchema = z.object({
+  trackingToken: trackingTokenSchema,
+  razorpay_order_id: z
+    .string()
+    .trim()
+    .regex(/^order_[A-Za-z0-9]+$/, 'Invalid Razorpay order id'),
+  razorpay_payment_id: z
+    .string()
+    .trim()
+    .regex(/^pay_[A-Za-z0-9]+$/, 'Invalid Razorpay payment id'),
+  razorpay_signature: z.string().trim().regex(/^[a-f0-9]{64}$/, 'Invalid payment signature')
+});
+
+export const refundCreateSchema = z.object({
+  paymentId: z.string().trim().regex(/^pay_[A-Za-z0-9]+$/, 'Invalid Razorpay payment id'),
+  amount: z
+    .number()
+    .positive()
+    .max(100000)
+    .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 0.000001, 'Amount can have at most two decimals'),
+  reason: z.string().trim().min(3).max(300)
+});
+
+export const noAmbulanceRefundSchema = z.object({
+  bookingId: z.string().uuid(),
+  reason: z.string().trim().min(3).max(300).default('No ambulance found')
+});
+
+export const razorpayOrderResponseSchema = z
+  .object({
+    id: z.string().regex(/^order_[A-Za-z0-9]+$/, 'Invalid Razorpay order id'),
+    amount: z.coerce.number().int().positive(),
+    currency: z.string().min(3),
+    status: z.string().optional()
+  })
+  .passthrough();
+
+export const razorpayRefundResponseSchema = z
+  .object({
+    id: z.string().min(1),
+    payment_id: z.string().min(1),
+    amount: z.coerce.number().nonnegative().optional(),
+    status: z.enum(['pending', 'processed', 'failed'])
+  })
+  .passthrough();
+
+export const razorpayPaymentEntitySchema = z
+  .object({
+    id: z.string().regex(/^pay_[A-Za-z0-9]+$/, 'Invalid Razorpay payment id'),
+    order_id: z.string().regex(/^order_[A-Za-z0-9]+$/, 'Invalid Razorpay order id'),
+    amount: z.number().int().positive(),
+    status: z.string().min(1),
+    error_code: z.string().nullable().optional(),
+    error_description: z.string().nullable().optional()
+  })
+  .passthrough();
+
+export const razorpayRefundEntitySchema = z
+  .object({
+    id: z.string().regex(/^rfnd_[A-Za-z0-9]+$/, 'Invalid Razorpay refund id'),
+    payment_id: z.string().regex(/^pay_[A-Za-z0-9]+$/, 'Invalid Razorpay payment id'),
+    amount: z.number().int().nonnegative(),
+    status: z.literal('processed')
+  })
+  .passthrough();
+
+const razorpayPaymentCapturedEventSchema = z
+  .object({
+    event: z.literal('payment.captured'),
+    payload: z.object({
+      payment: z.object({ entity: razorpayPaymentEntitySchema.extend({ status: z.literal('captured') }) }).passthrough()
+    })
+  })
+  .passthrough();
+
+const razorpayPaymentFailedEventSchema = z
+  .object({
+    event: z.literal('payment.failed'),
+    payload: z.object({
+      payment: z.object({ entity: razorpayPaymentEntitySchema.extend({ status: z.literal('failed') }) }).passthrough()
+    })
+  })
+  .passthrough();
+
+const razorpayRefundProcessedEventSchema = z
+  .object({
+    event: z.literal('refund.processed'),
+    payload: z.object({
+      refund: z.object({ entity: razorpayRefundEntitySchema }).passthrough()
+    })
+  })
+  .passthrough();
+
+export const razorpayWebhookSchema = z.union([
+  razorpayPaymentCapturedEventSchema,
+  razorpayPaymentFailedEventSchema,
+  razorpayRefundProcessedEventSchema
+]);
 
 export const loginSchema = z.object({
   email: z

@@ -14,7 +14,8 @@ Run these files in the Supabase SQL editor, in this exact order. Each file is st
 | 8 | `migrations/008_settings.sql` | Adds responder stale timeout and migrates dispatch radius settings to the Phase 4 shape. |
 | 9 | `migrations/009_storage.sql` | Creates the private `responder-documents` bucket and owner/admin storage policies. |
 | 10 | `migrations/010_enquiries.sql` | Creates the public enquiry inbox for enquiry-only ambulance categories. |
-| 11 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
+| 11 | `migrations/011_payments.sql` | Adds payment/refund idempotency constraints and the atomic Razorpay webhook RPC. |
+| 12 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
 
 ## After seeding
 
@@ -85,7 +86,8 @@ where id = 'RESPONDER_UUID';
 
 ## Service-role-only RPCs
 
-- `confirm_booking_payment(...)` — called by the Razorpay webhook after signature verification.
+- `confirm_booking_payment(...)` — legacy insert-only helper.
+- `record_razorpay_payment(...)` — called by `/api/razorpay/webhook` after signature verification; atomically records captured/failed payments and starts dispatch once.
 - `find_nearby_responders(...)` — PostGIS candidate query for dispatch.
 - `mark_stale_responders_offline()` — called by the stale-location cron.
 - `consume_rate_limit(...)` — database-backed rate limiting.

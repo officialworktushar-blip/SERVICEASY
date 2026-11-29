@@ -659,6 +659,16 @@ export interface Database {
         };
         Returns: Json;
       };
+      record_razorpay_payment: {
+        Args: {
+          p_order_id: string;
+          p_payment_id: string;
+          p_amount: number;
+          p_raw?: Json;
+          p_failed?: boolean;
+        };
+        Returns: Json;
+      };
       get_booking_by_token: {
         Args: { p_token: string };
         Returns: Json;

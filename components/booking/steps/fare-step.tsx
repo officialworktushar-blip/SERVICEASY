@@ -1,7 +1,6 @@
 'use client';
 
-import Link from 'next/link';
-import { CheckCircle2, CircleDollarSign, Loader2, MapPin, Route } from 'lucide-react';
+import { CircleDollarSign, Loader2, MapPin, Route } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -14,39 +13,15 @@ export function FareStep({
   quote,
   loading,
   error,
-  trackingToken,
   onBack,
   onSubmit
 }: {
   quote: BookingQuoteView | null;
   loading: boolean;
   error: string | null;
-  trackingToken: string | null;
   onBack: () => void;
   onSubmit: () => void;
 }) {
-  if (trackingToken) {
-    return (
-      <Card>
-        <CardHeader className="items-center text-center">
-          <span className="grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-700">
-            <CheckCircle2 className="h-7 w-7" />
-          </span>
-          <CardTitle>Booking created</CardTitle>
-          <CardDescription>Your booking is reserved and awaiting payment confirmation.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4 text-center">
-          <p className="text-xs font-semibold uppercase tracking-wide text-navy-400">Tracking token</p>
-          <p className="break-all rounded-md bg-surface p-3 font-mono text-xs">{trackingToken}</p>
-          <Button asChild variant="emergency">
-            <Link href={`/track/${trackingToken}`}>View booking status</Link>
-          </Button>
-          <p className="text-xs text-navy-400">Payment checkout will be enabled in the next step of setup.</p>
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
     <Card>
       <CardHeader>
@@ -123,7 +98,13 @@ export function FareStep({
               </Badge>
             </div>
 
-            <StepActions onBack={onBack} onNext={onSubmit} nextLabel="Create booking" />
+            <StepActions
+              onBack={onBack}
+              onNext={onSubmit}
+              nextLabel="Create booking"
+              busy={loading}
+              disabled={!quote}
+            />
           </>
         )}
       </CardContent>

@@ -1,11 +1,25 @@
+import { z } from 'zod';
 import { BookingWizard } from '@/components/booking/booking-wizard';
 import type { BookingCategory } from '@/components/booking/types';
+import { publicEnv } from '@/lib/env';
 import { defaultSettings, getAppSettings } from '@/lib/settings';
 import { createClient } from '@/lib/supabase/server';
+import { trackingTokenSchema } from '@/lib/validation';
 
 export const metadata = { title: 'Book an ambulance' };
 
-export default async function BookPage() {
+const resumeSchema = z.object({
+  tracking_token: z.string(),
+  status: z.string(),
+  booking_fee: z.coerce.number().positive(),
+  customer_name: z.string()
+});
+
+export default async function BookPage({
+  searchParams
+}: {
+  searchParams: { resume?: string | string[] };
+}) {
   const supabase = createClient();
   const { data: rows } = await supabase
     .from('ambulance_categories')
@@ -17,6 +31,21 @@ export default async function BookPage() {
   try {
     supportPhone = (await getAppSettings()).supportPhone;
   } catch {}
+
+  const rawResumeToken = Array.isArray(searchParams.resume) ? searchParams.resume[0] : searchParams.resume;
+  let resume: { token: string; amountInr: number; customerName: string } | null = null;
+
+  if (rawResumeToken && trackingTokenSchema.safeParse(rawResumeToken).success) {
+    const { data } = await supabase.rpc('get_booking_by_token', { p_token: rawResumeToken });
+    const parsed = resumeSchema.safeParse(data);
+    if (parsed.success && parsed.data.status === 'pending_payment') {
+      resume = {
+        token: parsed.data.tracking_token,
+        amountInr: parsed.data.booking_fee,
+        customerName: parsed.data.customer_name
+      };
+    }
+  }
 
   const categories: BookingCategory[] = (rows ?? []).map((row) => ({
     id: row.id,
@@ -30,7 +59,12 @@ export default async function BookPage() {
 
   return (
     <main className="container py-6 sm:py-10">
-      <BookingWizard categories={categories} supportPhone={supportPhone} />
+      <BookingWizard
+        categories={categories}
+        supportPhone={supportPhone}
+        razorpayKeyId={publicEnv.razorpayKeyId}
+        resume={resume}
+      />
     </main>
   );
 }
