@@ -1,0 +1,213 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import type { ActionResult } from '@/lib/action-result';
+import { logAdminAction } from '@/lib/audit';
+import { requireAdmin } from '@/lib/auth';
+import { createClient } from '@/lib/supabase/server';
+import type { Json } from '@/lib/supabase/types';
+import {
+  hospitalCreateSchema,
+  hospitalImportRowSchema,
+  hospitalUpdateSchema,
+  zodFieldErrors,
+  zodMessage
+} from '@/lib/validation';
+
+type BulkResult = ActionResult & { imported?: number; skipped?: number };
+
+function payloadFromForm(formData: FormData) {
+  const phone = String(formData.get('phone') || '').trim();
+  return {
+    id: formData.get('id') || undefined,
+    name: formData.get('name'),
+    address: formData.get('address'),
+    phone: phone === '' ? null : phone,
+    type: formData.get('type'),
+    emergencyAvailable: formData.get('emergencyAvailable') === 'on',
+    lat: Number(formData.get('lat')),
+    lng: Number(formData.get('lng')),
+    isActive: formData.get('isActive') === 'on'
+  };
+}
+
+function asJson(value: unknown): Json {
+  return value as Json;
+}
+
+function refreshHospitalPages() {
+  revalidatePath('/admin/hospitals');
+  revalidatePath('/hospitals');
+}
+
+export async function createHospitalAction(formData: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const parsed = hospitalCreateSchema.safeParse(payloadFromForm(formData));
+  if (!parsed.success) {
+    return { ok: false, error: zodMessage(parsed.error), fieldErrors: zodFieldErrors(parsed.error) };
+  }
+
+  const values = parsed.data;
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('hospitals')
+    .insert({
+      name: values.name,
+      address: values.address,
+      phone: values.phone ?? null,
+      type: values.type,
+      emergency_available: values.emergencyAvailable,
+      lat: values.lat,
+      lng: values.lng,
+      is_active: values.isActive
+    })
+    .select('id')
+    .single();
+
+  if (error || !data) return { ok: false, error: 'Could not create the hospital.' };
+
+  await logAdminAction({
+    adminId: admin.user.id,
+    action: 'create',
+    entityType: 'hospital',
+    entityId: data.id,
+    changes: asJson(values)
+  });
+  refreshHospitalPages();
+  return { ok: true, message: 'Hospital added.' };
+}
+
+export async function updateHospitalAction(formData: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const parsed = hospitalUpdateSchema.safeParse(payloadFromForm(formData));
+  if (!parsed.success) {
+    return { ok: false, error: zodMessage(parsed.error), fieldErrors: zodFieldErrors(parsed.error) };
+  }
+
+  const values = parsed.data;
+  const supabase = createClient();
+  const { data: before } = await supabase.from('hospitals').select('*').eq('id', values.id).maybeSingle();
+  const { error } = await supabase
+    .from('hospitals')
+    .update({
+      name: values.name,
+      address: values.address,
+      phone: values.phone ?? null,
+      type: values.type,
+      emergency_available: values.emergencyAvailable,
+      lat: values.lat,
+      lng: values.lng,
+      is_active: values.isActive
+    })
+    .eq('id', values.id);
+
+  if (error) return { ok: false, error: 'Could not update the hospital.' };
+
+  await logAdminAction({
+    adminId: admin.user.id,
+    action: 'update',
+    entityType: 'hospital',
+    entityId: values.id,
+    changes: asJson({ before, after: values })
+  });
+  refreshHospitalPages();
+  return { ok: true, message: 'Hospital updated.' };
+}
+
+export async function deleteHospitalAction(formData: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const id = String(formData.get('id') || '');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: 'Invalid hospital.' };
+
+  const supabase = createClient();
+  const { data: before } = await supabase.from('hospitals').select('*').eq('id', id).maybeSingle();
+  if (!before) return { ok: false, error: 'Hospital not found.' };
+
+  const { error } = await supabase.from('hospitals').delete().eq('id', id);
+  if (error) return { ok: false, error: 'This hospital is in use and cannot be deleted.' };
+
+  await logAdminAction({
+    adminId: admin.user.id,
+    action: 'delete',
+    entityType: 'hospital',
+    entityId: id,
+    changes: asJson(before)
+  });
+  refreshHospitalPages();
+  return { ok: true, message: 'Hospital deleted.' };
+}
+
+export async function toggleHospitalAction(formData: FormData): Promise<ActionResult> {
+  const admin = await requireAdmin();
+  const id = String(formData.get('id') || '');
+  const isActive = formData.get('isActive') === 'true';
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: 'Invalid hospital.' };
+
+  const supabase = createClient();
+  const { error } = await supabase.from('hospitals').update({ is_active: isActive }).eq('id', id);
+  if (error) return { ok: false, error: 'Could not update the hospital.' };
+
+  await logAdminAction({
+    adminId: admin.user.id,
+    action: isActive ? 'enable' : 'disable',
+    entityType: 'hospital',
+    entityId: id,
+    changes: asJson({ is_active: isActive })
+  });
+  refreshHospitalPages();
+  return { ok: true, message: isActive ? 'Hospital enabled.' : 'Hospital disabled.' };
+}
+
+export async function bulkImportHospitalsAction(rows: unknown[]): Promise<BulkResult> {
+  const admin = await requireAdmin();
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { ok: false, error: 'No rows to import.' };
+  }
+
+  const valid: {
+    name: string;
+    address: string;
+    phone: string | null | undefined;
+    type: string;
+    emergency_available: boolean;
+    lat: number;
+    lng: number;
+    is_active: boolean;
+  }[] = [];
+
+  for (const row of rows) {
+    const parsed = hospitalImportRowSchema.safeParse(row);
+    if (!parsed.success) continue;
+    const values = parsed.data;
+    valid.push({
+      name: values.name,
+      address: values.address,
+      phone: values.phone ?? null,
+      type: values.type,
+      emergency_available: values.emergencyAvailable,
+      lat: values.lat,
+      lng: values.lng,
+      is_active: values.isActive
+    });
+  }
+
+  if (valid.length === 0) return { ok: false, error: 'No valid rows to import.', imported: 0, skipped: rows.length };
+
+  const supabase = createClient();
+  const { error } = await supabase.from('hospitals').insert(valid);
+  if (error) return { ok: false, error: 'Could not import hospitals.', imported: 0, skipped: rows.length };
+
+  await logAdminAction({
+    adminId: admin.user.id,
+    action: 'bulk_import',
+    entityType: 'hospital',
+    changes: asJson({ imported: valid.length, skipped: rows.length - valid.length, names: valid.map((row) => row.name) })
+  });
+  refreshHospitalPages();
+  return {
+    ok: true,
+    message: `Imported ${valid.length} hospital${valid.length === 1 ? '' : 's'}.`,
+    imported: valid.length,
+    skipped: rows.length - valid.length
+  };
+}

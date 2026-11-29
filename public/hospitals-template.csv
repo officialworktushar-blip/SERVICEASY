@@ -1,0 +1,2 @@
+name,address,phone,type,emergency_available,lat,lng,is_active
+Sample City Hospital,1 Main Road Civil Lines,+911234567890,hospital,true,28.613900,77.209000,true

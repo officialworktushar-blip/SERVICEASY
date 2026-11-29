@@ -1,0 +1,127 @@
+import { createClient } from '@/lib/supabase/server';
+import type { Json } from '@/lib/supabase/types';
+import { settingsMutationSchema } from '@/lib/validation';
+
+export type AppSettings = {
+  bookingFee: number;
+  initialRadiusKm: number;
+  radiusStepKm: number;
+  maxRadiusKm: number;
+  notifyCount: number;
+  acceptTimeoutSeconds: number;
+  responderStaleTimeoutSeconds: number;
+  supportPhone: string;
+};
+
+export const defaultSettings: AppSettings = {
+  bookingFee: 49,
+  initialRadiusKm: 5,
+  radiusStepKm: 5,
+  maxRadiusKm: 20,
+  notifyCount: 5,
+  acceptTimeoutSeconds: 60,
+  responderStaleTimeoutSeconds: 60,
+  supportPhone: '+910000000000'
+};
+
+function asRecord(value: Json | undefined): Record<string, unknown> {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
+function numberOr(value: unknown, fallback: number) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function stringOr(value: unknown, fallback: string) {
+  return typeof value === 'string' && value.trim() ? value : fallback;
+}
+
+export async function getAppSettings(): Promise<AppSettings> {
+  const supabase = createClient();
+  const { data } = await supabase.from('settings').select('key, value');
+  const values = new Map<string, Json>(
+    (data ?? []).map((row) => [row.key, row.value as Json] as [string, Json])
+  );
+
+  const booking = asRecord(values.get('booking_fee'));
+  const radii = asRecord(values.get('radii'));
+  const notify = asRecord(values.get('notify_count'));
+  const accept = asRecord(values.get('accept_timeout_seconds'));
+  const stale = asRecord(values.get('responder_stale_timeout'));
+  const support = asRecord(values.get('support_phone'));
+
+  const legacyKm = Array.isArray(radii.km) ? radii.km : [];
+  const firstLegacyKm = typeof legacyKm[0] === 'number' ? legacyKm[0] : undefined;
+  const lastLegacyKm =
+    legacyKm.length > 0 && typeof legacyKm[legacyKm.length - 1] === 'number'
+      ? (legacyKm[legacyKm.length - 1] as number)
+      : undefined;
+
+  return settingsMutationSchema.parse({
+    bookingFee: numberOr(booking.amount, defaultSettings.bookingFee),
+    initialRadiusKm: numberOr(radii.initial_km, firstLegacyKm ?? defaultSettings.initialRadiusKm),
+    radiusStepKm: numberOr(radii.step_km, defaultSettings.radiusStepKm),
+    maxRadiusKm: numberOr(radii.max_km, lastLegacyKm ?? defaultSettings.maxRadiusKm),
+    notifyCount: numberOr(notify.count, defaultSettings.notifyCount),
+    acceptTimeoutSeconds: numberOr(accept.seconds, defaultSettings.acceptTimeoutSeconds),
+    responderStaleTimeoutSeconds: numberOr(stale.seconds, defaultSettings.responderStaleTimeoutSeconds),
+    supportPhone: stringOr(support.number, defaultSettings.supportPhone)
+  });
+}
+
+export async function saveAppSettings(values: AppSettings, adminId: string) {
+  const supabase = createClient();
+  const updatedAt = new Date().toISOString();
+
+  const rows: { key: string; value: Json; description: string }[] = [
+    {
+      key: 'booking_fee',
+      value: { amount: values.bookingFee },
+      description: 'Fixed booking fee in INR charged before dispatch.'
+    },
+    {
+      key: 'radii',
+      value: {
+        initial_km: values.initialRadiusKm,
+        step_km: values.radiusStepKm,
+        max_km: values.maxRadiusKm,
+        expand_every_seconds: 60
+      },
+      description: 'Dispatch search radii and expansion interval.'
+    },
+    {
+      key: 'notify_count',
+      value: { count: values.notifyCount },
+      description: 'Number of nearest responders notified at once.'
+    },
+    {
+      key: 'accept_timeout_seconds',
+      value: { seconds: values.acceptTimeoutSeconds },
+      description: 'Time a responder has to accept before the request expires.'
+    },
+    {
+      key: 'responder_stale_timeout',
+      value: { seconds: values.responderStaleTimeoutSeconds },
+      description: 'Seconds before an inactive responder is marked offline.'
+    },
+    {
+      key: 'support_phone',
+      value: { number: values.supportPhone },
+      description: 'Customer support and emergency contact number.'
+    }
+  ];
+
+  for (const row of rows) {
+    const { error } = await supabase.from('settings').upsert({
+      key: row.key,
+      value: row.value,
+      description: row.description,
+      updated_at: updatedAt,
+      updated_by: adminId
+    });
+    if (error) throw new Error(error.message);
+  }
+}

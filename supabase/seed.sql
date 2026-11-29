@@ -12,7 +12,7 @@ on conflict (slug) do nothing;
 insert into public.settings (key, value, description)
 values
   ('booking_fee', '{"amount": 49}'::jsonb, 'Fixed booking fee in INR charged before dispatch.'),
-  ('radii', '{"km": [5, 10, 20], "expand_every_seconds": 60}'::jsonb, 'Dispatch search radii and expansion interval.'),
+  ('radii', '{"initial_km": 5, "step_km": 5, "max_km": 20, "expand_every_seconds": 60}'::jsonb, 'Dispatch search radii and expansion interval.'),
   ('notify_count', '{"count": 5}'::jsonb, 'Number of nearest responders notified at once.'),
   ('accept_timeout_seconds', '{"seconds": 60}'::jsonb, 'Time a responder has to accept before the request expires.'),
   ('support_phone', '{"number": "+910000000000"}'::jsonb, 'Customer support and emergency contact number.')

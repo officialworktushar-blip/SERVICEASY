@@ -1,0 +1,121 @@
+'use client';
+
+import { useEffect } from 'react';
+import L from 'leaflet';
+import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import type { LatLng } from '@/src/lib/maps/types';
+import { cn } from '@/lib/utils';
+
+export type MapMarker = {
+  id: string;
+  position: LatLng;
+  label?: string;
+  detail?: string;
+  variant?: 'ambulance' | 'hospital' | 'pickup' | 'offline' | 'busy';
+  draggable?: boolean;
+};
+
+type LeafletMapProps = {
+  center: LatLng;
+  zoom?: number;
+  markers?: MapMarker[];
+  className?: string;
+  onPick?: (position: LatLng) => void;
+  onMarkerDragEnd?: (id: string, position: LatLng) => void;
+  fitTo?: LatLng[];
+};
+
+const markerPaths: Record<NonNullable<MapMarker['variant']>, string> = {
+  ambulance: '<path d="M12 5v14M5 12h14"/>',
+  hospital: '<path d="M12 5v14M5 12h14"/>',
+  pickup: '<path d="M12 21s7-6.3 7-11a7 7 0 10-14 0c0 4.7 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  busy: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/>',
+  offline: '<path d="M5 12h14"/>'
+};
+
+function markerIcon(variant: MapMarker['variant']) {
+  const key = variant || 'ambulance';
+  return L.divIcon({
+    className: '',
+    html: `<div class="serviceasy-marker serviceasy-marker--${key}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${markerPaths[key]}</svg></div>`,
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
+    popupAnchor: [0, -18]
+  });
+}
+
+function ClickHandler({ onPick }: { onPick?: (position: LatLng) => void }) {
+  useMapEvents({
+    click(event) {
+      onPick?.({ lat: event.latlng.lat, lng: event.latlng.lng });
+    }
+  });
+  return null;
+}
+
+function BoundsUpdater({ points }: { points?: LatLng[] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!points || points.length < 2) return;
+    const bounds = L.latLngBounds(points.map((point) => [point.lat, point.lng]));
+    map.fitBounds(bounds, { padding: [48, 48], maxZoom: 15 });
+  }, [map, points]);
+  return null;
+}
+
+function CenterUpdater({ center }: { center: LatLng }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView([center.lat, center.lng], map.getZoom(), { animate: true });
+  }, [center.lat, center.lng, map]);
+  return null;
+}
+
+export default function LeafletMap({
+  center,
+  zoom = 13,
+  markers = [],
+  className,
+  onPick,
+  onMarkerDragEnd,
+  fitTo
+}: LeafletMapProps) {
+  return (
+    <MapContainer
+      center={[center.lat, center.lng]}
+      zoom={zoom}
+      scrollWheelZoom
+      className={cn('h-full w-full', className)}
+    >
+      <TileLayer
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      />
+      <ClickHandler onPick={onPick} />
+      <BoundsUpdater points={fitTo} />
+      <CenterUpdater center={center} />
+      {markers.map((marker) => (
+        <Marker
+          key={marker.id}
+          position={[marker.position.lat, marker.position.lng]}
+          icon={markerIcon(marker.variant)}
+          draggable={marker.draggable}
+          eventHandlers={{
+            dragend(event) {
+              const target = event.target as L.Marker;
+              const position = target.getLatLng();
+              onMarkerDragEnd?.(marker.id, { lat: position.lat, lng: position.lng });
+            }
+          }}
+        >
+          {(marker.label || marker.detail) && (
+            <Popup>
+              <strong className="block text-sm">{marker.label}</strong>
+              {marker.detail && <span className="text-xs text-slate-600">{marker.detail}</span>}
+            </Popup>
+          )}
+        </Marker>
+      ))}
+    </MapContainer>
+  );
+}

@@ -63,11 +63,11 @@ export const categorySchema = z.object({
   slug: z.string().trim().min(2).max(80).regex(/^[a-z0-9-]+$/),
   description: z.string().trim().min(5).max(500),
   icon: z.string().trim().min(1).max(40),
-  basePrice: z.number().min(0).max(1000000),
-  perKmPrice: z.number().min(0).max(100000),
+  basePrice: z.number({ invalid_type_error: 'Enter a valid base price' }).min(0).max(1000000),
+  perKmPrice: z.number({ invalid_type_error: 'Enter a valid per km price' }).min(0).max(100000),
   isActive: z.boolean().default(true),
   isEnquiryOnly: z.boolean().default(false),
-  sortOrder: z.number().int().min(0).max(999).default(0)
+  sortOrder: z.number({ invalid_type_error: 'Enter a valid sort order' }).int().min(0).max(999).default(0)
 });
 
 export const hospitalSchema = z.object({
@@ -76,8 +76,8 @@ export const hospitalSchema = z.object({
   phone: phoneSchema.optional().nullable(),
   type: z.string().trim().min(2).max(80),
   emergencyAvailable: z.boolean().default(true),
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180),
+  lat: z.number({ invalid_type_error: 'Enter a valid latitude' }).min(-90).max(90),
+  lng: z.number({ invalid_type_error: 'Enter a valid longitude' }).min(-180).max(180),
   isActive: z.boolean().default(true)
 });
 
@@ -107,6 +107,90 @@ export const settingsSchema = z.object({
   notifyCount: z.number().int().min(1).max(30),
   acceptTimeoutSeconds: z.number().int().min(15).max(900),
   supportPhone: phoneSchema
+});
+
+export const categoryCreateSchema = categorySchema;
+export const categoryUpdateSchema = categorySchema.extend({ id: z.string().uuid() });
+export const categoryReorderSchema = z.object({
+  orderedIds: z.array(z.string().uuid()).min(1, 'No categories to reorder')
+});
+
+export const settingsMutationSchema = z
+  .object({
+    bookingFee: z
+      .number({ invalid_type_error: 'Enter a valid booking fee' })
+      .min(0)
+      .max(100000, 'Booking fee is too high'),
+    initialRadiusKm: z
+      .number({ invalid_type_error: 'Enter a valid radius' })
+      .int()
+      .min(1)
+      .max(200),
+    radiusStepKm: z
+      .number({ invalid_type_error: 'Enter a valid expansion step' })
+      .int()
+      .min(1)
+      .max(100),
+    maxRadiusKm: z
+      .number({ invalid_type_error: 'Enter a valid max radius' })
+      .int()
+      .min(1)
+      .max(200),
+    notifyCount: z
+      .number({ invalid_type_error: 'Enter a valid responder count' })
+      .int()
+      .min(1)
+      .max(30),
+    acceptTimeoutSeconds: z
+      .number({ invalid_type_error: 'Enter a valid accept timeout' })
+      .int()
+      .min(15)
+      .max(900),
+    responderStaleTimeoutSeconds: z
+      .number({ invalid_type_error: 'Enter a valid stale timeout' })
+      .int()
+      .min(15)
+      .max(600),
+    supportPhone: phoneSchema
+  })
+  .refine((value) => value.maxRadiusKm >= value.initialRadiusKm, {
+    path: ['maxRadiusKm'],
+    message: 'Max radius must be at least the initial radius'
+  });
+
+export const hospitalCreateSchema = hospitalSchema;
+export const hospitalUpdateSchema = hospitalSchema.extend({ id: z.string().uuid() });
+
+const csvBoolean = z.preprocess((value) => {
+  if (typeof value === 'boolean') return value;
+  const text = String(value ?? '').trim().toLowerCase();
+  if (text === 'true' || text === 'yes' || text === '1') return true;
+  if (text === 'false' || text === 'no' || text === '0') return false;
+  return value;
+}, z.boolean({ invalid_type_error: 'Use true or false' }));
+
+const csvLatitude = z.preprocess(
+  (value) => (value === '' || value == null ? Number.NaN : Number(value)),
+  z.number({ invalid_type_error: 'Invalid latitude' }).min(-90).max(90)
+);
+
+const csvLongitude = z.preprocess(
+  (value) => (value === '' || value == null ? Number.NaN : Number(value)),
+  z.number({ invalid_type_error: 'Invalid longitude' }).min(-180).max(180)
+);
+
+export const hospitalImportRowSchema = z.object({
+  name: z.string().trim().min(2, 'Name is required').max(160),
+  address: z.string().trim().min(5, 'Address is required').max(300),
+  phone: z.preprocess(
+    (value) => (value === '' || value == null ? null : value),
+    phoneSchema.nullable().optional()
+  ),
+  type: z.string().trim().min(2, 'Type is required').max(80),
+  emergencyAvailable: csvBoolean,
+  lat: csvLatitude,
+  lng: csvLongitude,
+  isActive: csvBoolean
 });
 
 export const paymentOrderSchema = z.object({
@@ -151,6 +235,16 @@ export const responderRegisterSchema = z.object({
     .trim()
     .min(3, 'Enter your driving license number')
     .max(40, 'License number is too long')
+});
+
+export const geocodeSearchSchema = z.object({
+  q: z.string().trim().min(3, 'Enter at least 3 characters').max(200, 'Search is too long'),
+  limit: z.coerce.number().int().min(1).max(10).default(6)
+});
+
+export const geocodeReverseSchema = z.object({
+  lat: z.coerce.number().min(-90).max(90),
+  lng: z.coerce.number().min(-180).max(180)
 });
 
 export function zodMessage(error: z.ZodError) {

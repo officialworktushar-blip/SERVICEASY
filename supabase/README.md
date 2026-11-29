@@ -11,7 +11,8 @@ Run these files in the Supabase SQL editor, in this exact order. Each file is st
 | 5 | `migrations/005_realtime.sql` | Adds live tables to `supabase_realtime` and enables full replica identity. |
 | 6 | `migrations/006_rls.sql` | Enables RLS on every table and installs strict policies. |
 | 7 | `migrations/007_auth.sql` | Hardens signup roles, prevents role/approval self-escalation and allows pending responder registration. |
-| 8 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
+| 8 | `migrations/008_settings.sql` | Adds responder stale timeout and migrates dispatch radius settings to the Phase 4 shape. |
+| 9 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
 
 ## After seeding
 
