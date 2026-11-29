@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { ErrorState } from '@/components/shared/state';
 
-export default function GlobalError({
+export default function RouteError({
   error,
   reset
 }: {
@@ -11,12 +11,18 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error(error);
+    if (process.env.NODE_ENV === 'development') console.error(error);
   }, [error]);
+
+  const reference = error.digest ? ` Reference: ${error.digest}.` : '';
 
   return (
     <div className="container py-16">
-      <ErrorState description={error.message || 'Please try again in a moment.'} retry={reset} />
+      <ErrorState
+        title="Page unavailable"
+        description={`We couldn't load this page. Please try again.${reference}`}
+        retry={reset}
+      />
     </div>
   );
 }

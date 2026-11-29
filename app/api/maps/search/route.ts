@@ -1,15 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { serverEnv } from '@/lib/env';
 import { consumeRateLimit, clientIp } from '@/lib/rate-limit';
-
-type NominatimItem = {
-  place_id: number;
-  display_name: string;
-  lat: string;
-  lon: string;
-  type?: string;
-  category?: string;
-};
+import { parseNominatimItems } from '@/src/lib/maps/osm';
 
 export async function GET(request: NextRequest) {
   const query = request.nextUrl.searchParams.get('q')?.trim() || '';
@@ -38,8 +30,8 @@ export async function GET(request: NextRequest) {
       signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) throw new Error('Geocoder unavailable');
-    const data = (await response.json()) as NominatimItem[];
-    return NextResponse.json(data);
+    const data: unknown = await response.json();
+    return NextResponse.json(parseNominatimItems(data));
   } catch {
     return NextResponse.json({ error: 'Address search is temporarily unavailable.' }, { status: 503 });
   }

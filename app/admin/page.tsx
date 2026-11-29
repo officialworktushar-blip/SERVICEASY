@@ -1,14 +1,175 @@
-import { AdminPlaceholder } from '@/components/admin/admin-placeholder';
+import { AdminDashboard, type AdminDashboardData } from '@/components/admin/admin-dashboard';
 import { requireAdmin } from '@/lib/auth';
+import { getAppSettings } from '@/lib/settings';
+import { createClient } from '@/lib/supabase/server';
+import { titleCase } from '@/lib/utils';
 
 export const metadata = { title: 'Dashboard' };
+export const dynamic = 'force-dynamic';
+
+function dayKey(value: Date) {
+  return `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, '0')}-${String(value.getUTCDate()).padStart(2, '0')}`;
+}
 
 export default async function AdminDashboardPage() {
   await requireAdmin();
-  return (
-    <AdminPlaceholder
-      title="Dashboard"
-      description="Overview of today's dispatches, bookings and responders."
-    />
+  const supabase = createClient();
+  const settings = await getAppSettings();
+
+  const now = new Date();
+  const todayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const thirtyDaysStart = new Date(todayStart);
+  thirtyDaysStart.setUTCDate(thirtyDaysStart.getUTCDate() - 29);
+  const staleBefore = new Date(now.getTime() - settings.responderStaleTimeoutSeconds * 1000).toISOString();
+  const longSearchBefore = new Date(
+    now.getTime() - Math.max(300, settings.acceptTimeoutSeconds * 2) * 1000
+  ).toISOString();
+
+  const [
+    bookingsResult,
+    categoriesResult,
+    paymentsResult,
+    refundsResult,
+    respondersResult
+  ] = await Promise.all([
+    supabase
+      .from('bookings')
+      .select(
+        'id, tracking_token, customer_name, customer_phone, category_id, pickup_address, status, booking_fee, estimated_fare, search_started_at, created_at'
+      )
+      .gte('created_at', thirtyDaysStart.toISOString())
+      .order('created_at', { ascending: false }),
+    supabase.from('ambulance_categories').select('id, name'),
+    supabase
+      .from('payments')
+      .select('booking_id, amount, status, created_at')
+      .gte('created_at', todayStart.toISOString()),
+    supabase
+      .from('refunds')
+      .select('amount, status, created_at')
+      .gte('created_at', todayStart.toISOString()),
+    supabase
+      .from('responders')
+      .select('id, profile_id, status, vehicle_number, category_id, last_seen_at, updated_at')
+      .in('status', ['available', 'busy'])
+  ]);
+
+  const bookings = bookingsResult.data ?? [];
+  const categories = categoriesResult.data ?? [];
+  const payments = paymentsResult.data ?? [];
+  const refunds = refundsResult.data ?? [];
+  const responders = respondersResult.data ?? [];
+  const categoryMap = new Map(categories.map((row) => [row.id, row.name]));
+  const profileIds = [...new Set(responders.map((row) => row.profile_id))];
+  const { data: profiles } = profileIds.length
+    ? await supabase.from('profiles').select('id, full_name, phone').in('id', profileIds)
+    : { data: [] };
+  const profileMap = new Map((profiles ?? []).map((row) => [row.id, row]));
+
+  const todayBookings = bookings.filter((row) => Date.parse(row.created_at) >= todayStart.getTime());
+  const paidBookingIds = new Set(
+    payments
+      .filter((row) => ['paid', 'partially_refunded', 'refunded'].includes(row.status))
+      .map((row) => row.booking_id)
   );
+  const revenue = payments
+    .filter((row) => ['paid', 'partially_refunded', 'refunded'].includes(row.status))
+    .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const refunded = refunds
+    .filter((row) => row.status !== 'failed')
+    .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const bookingFees = todayBookings
+    .filter((row) => paidBookingIds.has(row.id))
+    .reduce((sum, row) => sum + Number(row.booking_fee || 0), 0);
+
+  const days = Array.from({ length: 30 }, (_, index) => {
+    const date = new Date(thirtyDaysStart);
+    date.setUTCDate(date.getUTCDate() + index);
+    return dayKey(date);
+  });
+  const dayCounts = new Map(days.map((day) => [day, 0]));
+  const categoryCounts = new Map(categories.map((row) => [row.name, 0]));
+  const hourCounts = Array.from({ length: 24 }, (_, hour) => ({ hour, bookings: 0 }));
+
+  for (const booking of bookings) {
+    const created = new Date(booking.created_at);
+    const key = dayKey(created);
+    if (dayCounts.has(key)) dayCounts.set(key, (dayCounts.get(key) ?? 0) + 1);
+    const categoryName = categoryMap.get(booking.category_id) || 'Ambulance';
+    categoryCounts.set(categoryName, (categoryCounts.get(categoryName) ?? 0) + 1);
+    hourCounts[created.getUTCHours()].bookings += 1;
+  }
+
+  const staleResponders = responders
+    .filter((row) => !row.last_seen_at || Date.parse(row.last_seen_at) < Date.parse(staleBefore))
+    .map((row) => {
+      const profile = profileMap.get(row.profile_id);
+      return {
+        id: `stale-${row.id}`,
+        kind: 'stale_responder' as const,
+        title: 'Responder location is stale',
+        detail: `${profile?.full_name || 'Unnamed responder'} · ${row.vehicle_number} · ${titleCase(row.status)}`,
+        href: '/admin/responders',
+        createdAt: row.last_seen_at || row.updated_at
+      };
+    });
+
+  const longSearches = bookings
+    .filter(
+      (row) =>
+        row.status === 'searching' &&
+        row.search_started_at &&
+        Date.parse(row.search_started_at) < Date.parse(longSearchBefore)
+    )
+    .map((row) => ({
+      id: `search-${row.id}`,
+      kind: 'long_search' as const,
+      title: 'Search is taking too long',
+      detail: `${row.customer_name} · ${row.pickup_address}`,
+      href: `/admin/bookings/${row.id}`,
+      createdAt: row.search_started_at as string
+    }));
+
+  const data: AdminDashboardData = {
+    categories: categories.map((row) => ({ id: row.id, name: row.name })),
+    today: {
+      bookings: todayBookings.length,
+      revenue,
+      refunded,
+      bookingFees,
+      activeTrips: bookings.filter((row) =>
+        ['accepted', 'on_the_way', 'arrived', 'picked_up'].includes(row.status)
+      ).length,
+      completed: todayBookings.filter((row) => row.status === 'completed').length,
+      cancelled: todayBookings.filter((row) => row.status === 'cancelled').length,
+      noAmbulance: todayBookings.filter((row) => row.status === 'no_ambulance_found').length,
+      onlineResponders: responders.filter(
+        (row) => row.last_seen_at && Date.parse(row.last_seen_at) >= Date.parse(staleBefore)
+      ).length,
+      busyResponders: responders.filter((row) => row.status === 'busy').length
+    },
+    bookingsByDay: days.map((date) => ({ date, bookings: dayCounts.get(date) ?? 0 })),
+    bookingsByCategory: [...categoryCounts.entries()]
+      .map(([name, bookings]) => ({ name, bookings }))
+      .filter((row) => row.bookings > 0),
+    hourlyDemand: hourCounts.map((row) => ({
+      hour: `${String(row.hour).padStart(2, '0')}:00`,
+      bookings: row.bookings
+    })),
+    recentBookings: bookings.slice(0, 8).map((row) => ({
+      id: row.id,
+      trackingToken: row.tracking_token,
+      customerName: row.customer_name,
+      categoryName: categoryMap.get(row.category_id) || 'Ambulance',
+      status: row.status,
+      estimate: row.estimated_fare,
+      createdAt: row.created_at
+    })),
+    alerts: [...staleResponders, ...longSearches].sort(
+      (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+    ),
+    generatedAt: Date.now()
+  };
+
+  return <AdminDashboard data={data} serverNow={Date.now()} />;
 }

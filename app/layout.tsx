@@ -5,15 +5,25 @@ import { SiteHeader } from '@/components/shared/site-header';
 import { SiteFooter } from '@/components/shared/site-footer';
 import { ToastProvider } from '@/components/ui/toast';
 import { PwaRegistrar } from '@/components/shared/pwa-registrar';
+import { publicEnv } from '@/lib/env';
+
+const siteUrl = new URL(publicEnv.siteUrl);
+const title = 'SERVICEASY – Ambulance Support';
+const description =
+  'Book an ambulance in India with live dispatch and tracking. SERVICEASY is available 24/7 for fast, reliable ambulance support.';
 
 export const metadata: Metadata = {
+  metadataBase: siteUrl,
   title: {
-    default: 'SERVICEASY – Ambulance Support',
+    default: title,
     template: '%s | SERVICEASY'
   },
-  description:
-    'Fast, reliable ambulance booking and live dispatch. Ambulance Support – Fast • Reliable • Always There. Available 24/7.',
+  description,
   applicationName: 'SERVICEASY',
+  keywords: ['ambulance', 'ambulance booking', 'emergency transport', 'patient transport', 'SERVICEASY'],
+  authors: [{ name: 'SERVICEASY' }],
+  creator: 'SERVICEASY',
+  category: 'Medical transport',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: '/icon.svg',
@@ -23,6 +33,44 @@ export const metadata: Metadata = {
     capable: true,
     title: 'SERVICEASY',
     statusBarStyle: 'default'
+  },
+  formatDetection: {
+    telephone: true,
+    address: false,
+    email: false,
+    date: false
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'en_IN',
+    url: '/',
+    siteName: 'SERVICEASY',
+    title,
+    description,
+    images: [
+      {
+        url: '/icon.svg',
+        width: 512,
+        height: 512,
+        alt: 'SERVICEASY ambulance support logo'
+      }
+    ]
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title,
+    description,
+    images: ['/icon.svg']
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1
+    }
   }
 };
 
@@ -46,9 +94,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             Skip to content
           </a>
           <SiteHeader />
-          <main id="main-content" className="min-h-[60vh]">
+          <div id="main-content" className="min-h-[60vh]">
             {children}
-          </main>
+          </div>
           <SiteFooter />
         </ToastProvider>
       </body>

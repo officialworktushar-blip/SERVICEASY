@@ -19,6 +19,7 @@ export default function PaymentFailurePage({
 
   return (
     <main className="container flex min-h-[70vh] max-w-xl items-center py-10">
+      <h1 className="sr-only">Payment not completed</h1>
       <CheckoutRedirect href={trackingHref} seconds={8} />
       <Card className="w-full">
         <CardHeader className="items-center text-center">

@@ -1,5 +1,6 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { getCurrentUser } from '@/lib/auth';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@/lib/supabase/types';
 
 type LogAdminActionInput = {
@@ -8,6 +9,8 @@ type LogAdminActionInput = {
   entityId?: string | null;
   changes?: Json;
   adminId?: string | null;
+  client?: SupabaseClient<any, any, any>;
+  skipSessionLookup?: boolean;
 };
 
 export async function logAdminAction({
@@ -15,10 +18,17 @@ export async function logAdminAction({
   entityType,
   entityId = null,
   changes = {},
-  adminId
+  adminId,
+  client,
+  skipSessionLookup = false
 }: LogAdminActionInput) {
-  const resolvedAdminId = adminId ?? (await getCurrentUser())?.user.id ?? null;
-  const supabase = createClient();
+  const resolvedAdminId =
+    adminId !== undefined
+      ? adminId
+      : skipSessionLookup
+        ? null
+        : (await getCurrentUser())?.user.id ?? null;
+  const supabase = client ?? createAdminClient();
   const { error } = await supabase.from('audit_logs').insert({
     admin_id: resolvedAdminId,
     action,
@@ -28,4 +38,20 @@ export async function logAdminAction({
   });
 
   if (error) throw new Error('Failed to write audit log');
+}
+
+export async function logAdminActionSafe(input: LogAdminActionInput) {
+  try {
+    await logAdminAction(input);
+    return false;
+  } catch {
+    console.error('[admin] audit log failed', { action: input.action, entityType: input.entityType });
+    return true;
+  }
+}
+
+export function withAuditWarning(message: string, auditWarning: boolean) {
+  return auditWarning
+    ? `${message} Audit logging failed; ask an administrator to review this action.`
+    : message;
 }

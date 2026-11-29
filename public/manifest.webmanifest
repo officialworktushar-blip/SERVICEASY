@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "SERVICEASY – Ambulance Support",
   "short_name": "SERVICEASY",
   "description": "Fast, reliable ambulance booking and live tracking. Available 24/7.",
@@ -9,30 +10,57 @@
   "background_color": "#F4F6FA",
   "theme_color": "#14264A",
   "lang": "en-IN",
+  "categories": ["medical", "utilities"],
   "icons": [
     {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/logo.png",
-      "sizes": "any",
-      "type": "image/png",
       "purpose": "any"
     },
     {
       "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Book an ambulance",
+      "short_name": "Book",
+      "url": "/book",
+      "description": "Start a new ambulance booking"
+    },
+    {
+      "name": "Responder panel",
+      "short_name": "Responder",
+      "url": "/responder",
+      "description": "Open the responder dashboard"
+    },
+    {
+      "name": "Track a booking",
+      "short_name": "Track",
+      "url": "/book/track",
+      "description": "Enter a tracking token"
     }
   ]
 }

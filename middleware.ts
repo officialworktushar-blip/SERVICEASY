@@ -48,6 +48,25 @@ export async function middleware(request: NextRequest) {
     return nextResponse;
   };
 
+  const cookieProtectedApi =
+    pathname.startsWith('/api/admin/') ||
+    pathname.startsWith('/api/responder/') ||
+    pathname === '/api/auth/logout';
+  const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
+
+  if (cookieProtectedApi && mutating) {
+    const origin = request.headers.get('origin');
+    let sameOrigin = false;
+    if (origin) {
+      try {
+        sameOrigin = new URL(origin).host === request.nextUrl.host;
+      } catch {}
+    }
+    if (!sameOrigin) {
+      return withCookies(NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 }));
+    }
+  }
+
   const redirectTo = (path: string, nextPath?: string) => {
     const url = request.nextUrl.clone();
     url.pathname = path;

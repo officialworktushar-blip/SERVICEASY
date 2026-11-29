@@ -1,6 +1,9 @@
 import { safeEqual } from '@/src/lib/payments/signature';
 
 export function isCronAuthorized(request: Request) {
+  if (typeof window !== 'undefined') {
+    throw new Error('isCronAuthorized() must only be used on the server');
+  }
   const secret = process.env.CRON_SECRET;
   if (!secret) return false;
 

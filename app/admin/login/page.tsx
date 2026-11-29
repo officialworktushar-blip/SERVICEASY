@@ -17,6 +17,7 @@ export default async function AdminLoginPage({
 
   return (
     <div className="container flex min-h-[70vh] items-center justify-center bg-surface py-12">
+      <h1 className="sr-only">Admin sign in</h1>
       <div className="w-full max-w-md">
         <Card>
           <CardHeader>

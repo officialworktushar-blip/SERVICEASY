@@ -31,6 +31,11 @@ export async function consumeRateLimit(
 
   const now = Date.now();
   const windowMs = windowSeconds * 1000;
+  if (localBuckets.size > 5000) {
+    for (const [bucketKey, bucket] of localBuckets) {
+      if (now - bucket.windowStart >= windowMs) localBuckets.delete(bucketKey);
+    }
+  }
   const bucket = localBuckets.get(key);
   if (!bucket || now - bucket.windowStart >= windowMs) {
     localBuckets.set(key, { count: 1, windowStart: now });
@@ -44,10 +49,15 @@ export async function consumeRateLimit(
   };
 }
 
+function cleanIp(value: string | null | undefined) {
+  const candidate = value?.trim().slice(0, 64) ?? '';
+  return /^[0-9a-f.:]+$/i.test(candidate) ? candidate : '';
+}
+
 export function clientIp(request: Request) {
   return (
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    request.headers.get('x-real-ip') ||
+    cleanIp(request.headers.get('x-forwarded-for')?.split(',')[0]) ||
+    cleanIp(request.headers.get('x-real-ip')) ||
     'unknown'
   );
 }

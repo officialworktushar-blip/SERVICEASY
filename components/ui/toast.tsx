@@ -36,14 +36,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-[100] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2">
+      <div
+        className="pointer-events-none fixed bottom-4 right-4 z-[100] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2"
+        aria-live="polite"
+        aria-atomic="false"
+      >
         {toasts.map((item) => {
           const Icon =
             item.variant === 'success' ? CheckCircle2 : item.variant === 'error' ? XCircle : Info;
           return (
             <div
               key={item.id}
-              role="status"
+              role={item.variant === 'error' ? 'alert' : 'status'}
+              aria-live={item.variant === 'error' ? 'assertive' : 'polite'}
               className="pointer-events-auto flex items-start gap-3 rounded-lg border border-navy-100 bg-white p-4 shadow-xl"
             >
               <Icon

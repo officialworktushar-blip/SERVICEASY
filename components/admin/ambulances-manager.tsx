@@ -204,6 +204,7 @@ export function AmbulancesManager({
       setDialogOpen(false);
       setForm(emptyForm);
       setLocation(emptyLocation);
+      if (result.auditWarning && result.message) setError(result.message);
       router.refresh();
     });
   }
@@ -215,7 +216,10 @@ export function AmbulancesManager({
     startTransition(async () => {
       const result = await toggleAmbulanceAction(data);
       if (!result.ok) setError(result.error || 'Could not update the ambulance.');
-      else router.refresh();
+      else {
+        if (result.auditWarning && result.message) setError(result.message);
+        router.refresh();
+      }
     });
   }
 

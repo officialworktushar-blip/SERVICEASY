@@ -7,8 +7,17 @@ import {
   zodFieldErrors,
   zodMessage
 } from '@/lib/validation';
+import { clientIp, rateLimit } from '@/src/lib/rateLimit';
 
 export async function POST(request: Request) {
+  const rate = await rateLimit(`auth:register-responder:${clientIp(request)}`, 5, 3600);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many registration attempts. Please try again later.' },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+    );
+  }
+
   let payload: unknown;
   try {
     payload = await request.json();

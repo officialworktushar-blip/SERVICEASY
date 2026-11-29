@@ -128,10 +128,13 @@ export async function runDispatchForBooking(
     startedAtMs + (maxSteps + 1) * radiusWindowSeconds * 1000;
 
   if (nowMs >= noAmbulanceDeadlineMs && sentRequests.data.length === 0) {
-    const result = await refundNoAmbulanceFound({
-      bookingId,
-      reason: 'No ambulance found'
-    });
+    const result = await refundNoAmbulanceFound(
+      {
+        bookingId,
+        reason: 'No ambulance found'
+      },
+      { actor: 'cron', adminId: null }
+    );
     if (result.ok) counts.noAmbulanceFound = 1;
     return counts;
   }

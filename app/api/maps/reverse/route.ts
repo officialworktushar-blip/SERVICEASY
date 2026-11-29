@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { serverEnv } from '@/lib/env';
 import { consumeRateLimit, clientIp } from '@/lib/rate-limit';
+import { isNominatimItem, sanitizeNominatimItem } from '@/src/lib/maps/osm';
 
 export async function GET(request: NextRequest) {
   const lat = Number(request.nextUrl.searchParams.get('lat'));
@@ -32,8 +33,8 @@ export async function GET(request: NextRequest) {
       signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) throw new Error('Geocoder unavailable');
-    const data = await response.json();
-    return NextResponse.json(data);
+    const data: unknown = await response.json();
+    return NextResponse.json(isNominatimItem(data) ? sanitizeNominatimItem(data) : {});
   } catch {
     return NextResponse.json({ error: 'Address lookup is temporarily unavailable.' }, { status: 503 });
   }

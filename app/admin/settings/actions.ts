@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
-import { logAdminAction } from '@/lib/audit';
+import { logAdminActionSafe as logAdminAction, withAuditWarning } from '@/lib/audit';
 import { requireAdmin } from '@/lib/auth';
 import { getAppSettings, saveAppSettings } from '@/lib/settings';
 import type { Json } from '@/lib/supabase/types';
@@ -37,7 +37,7 @@ export async function saveSettingsAction(formData: FormData): Promise<ActionResu
     return { ok: false, error: 'Could not save settings. Please try again.' };
   }
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: 'update',
     entityType: 'settings',
@@ -46,5 +46,5 @@ export async function saveSettingsAction(formData: FormData): Promise<ActionResu
 
   revalidatePath('/admin/settings');
   revalidatePath('/');
-  return { ok: true, message: 'Settings saved.' };
+  return { ok: true, message: withAuditWarning('Settings saved.', auditWarning), auditWarning };
 }

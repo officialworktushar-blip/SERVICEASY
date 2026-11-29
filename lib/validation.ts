@@ -299,13 +299,81 @@ export const refundCreateSchema = z.object({
     .positive()
     .max(100000)
     .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 0.000001, 'Amount can have at most two decimals'),
-  reason: z.string().trim().min(3).max(300)
+  reason: z.string().trim().min(3).max(300),
+  idempotencyKey: z
+    .string()
+    .trim()
+    .min(8)
+    .max(120)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional()
 });
 
 export const noAmbulanceRefundSchema = z.object({
   bookingId: z.string().uuid(),
   reason: z.string().trim().min(3).max(300).default('No ambulance found')
 });
+
+export const adminBookingAssignSchema = z.object({
+  bookingId: z.string().uuid(),
+  responderId: z.string().uuid(),
+  mode: z.enum(['assign', 'reassign']).default('assign')
+});
+
+export const adminBookingCancelSchema = z.object({
+  bookingId: z.string().uuid(),
+  reason: z.string().trim().min(3).max(300)
+});
+
+export const adminRefundSchema = refundCreateSchema.extend({
+  bookingId: z.string().uuid()
+});
+
+function isCalendarDate(value: string | undefined) {
+  if (!value) return true;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
+
+export const adminAuditQuerySchema = z
+  .object({
+    action: z.string().trim().max(60).optional(),
+    entityType: z.string().trim().max(60).optional(),
+    from: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    q: z.string().trim().max(120).optional()
+  })
+  .refine((value) => isCalendarDate(value.from), {
+    path: ['from'],
+    message: 'Enter a valid from date'
+  })
+  .refine((value) => isCalendarDate(value.to), {
+    path: ['to'],
+    message: 'Enter a valid to date'
+  })
+  .refine((value) => !value.from || !value.to || value.from <= value.to, {
+    path: ['to'],
+    message: 'To date must be after from date'
+  });
+
+export const adminPaymentExportQuerySchema = z
+  .object({
+    from: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    limit: z.coerce.number().int().min(1).max(5000).default(1000)
+  })
+  .refine((value) => isCalendarDate(value.from), {
+    path: ['from'],
+    message: 'Enter a valid from date'
+  })
+  .refine((value) => isCalendarDate(value.to), {
+    path: ['to'],
+    message: 'Enter a valid to date'
+  })
+  .refine((value) => !value.from || !value.to || value.from <= value.to, {
+    path: ['to'],
+    message: 'To date must be after from date'
+  });
 
 export const razorpayOrderResponseSchema = z
   .object({
@@ -439,4 +507,13 @@ export function zodFieldErrors(error: z.ZodError) {
     if (!errors[key]) errors[key] = issue.message;
   });
   return errors;
+}
+
+export function sanitizeDisplayText(value: string, maxLength = 300) {
+  return value
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLength);
 }

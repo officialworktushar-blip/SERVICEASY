@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
-import { logAdminAction } from '@/lib/audit';
+import { logAdminActionSafe as logAdminAction, withAuditWarning } from '@/lib/audit';
 import { requireAdmin } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import type { Json } from '@/lib/supabase/types';
@@ -99,7 +99,7 @@ export async function createAmbulanceAction(formData: FormData): Promise<ActionR
     };
   }
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: 'create',
     entityType: 'ambulance',
@@ -107,7 +107,7 @@ export async function createAmbulanceAction(formData: FormData): Promise<ActionR
     changes: asJson(values)
   });
   revalidateFleet();
-  return { ok: true, message: 'Ambulance added.' };
+  return { ok: true, message: withAuditWarning('Ambulance added.', auditWarning), auditWarning };
 }
 
 export async function updateAmbulanceAction(formData: FormData): Promise<ActionResult> {
@@ -143,7 +143,7 @@ export async function updateAmbulanceAction(formData: FormData): Promise<ActionR
     };
   }
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: 'update',
     entityType: 'ambulance',
@@ -151,7 +151,7 @@ export async function updateAmbulanceAction(formData: FormData): Promise<ActionR
     changes: asJson({ before, after: values })
   });
   revalidateFleet();
-  return { ok: true, message: 'Ambulance updated.' };
+  return { ok: true, message: withAuditWarning('Ambulance updated.', auditWarning), auditWarning };
 }
 
 export async function toggleAmbulanceAction(formData: FormData): Promise<ActionResult> {
@@ -171,7 +171,7 @@ export async function toggleAmbulanceAction(formData: FormData): Promise<ActionR
     .eq('id', parsed.data.id);
   if (error) return { ok: false, error: 'Could not update the ambulance.' };
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: parsed.data.isActive ? 'enable' : 'disable',
     entityType: 'ambulance',
@@ -179,5 +179,9 @@ export async function toggleAmbulanceAction(formData: FormData): Promise<ActionR
     changes: asJson({ is_active: parsed.data.isActive })
   });
   revalidateFleet();
-  return { ok: true, message: parsed.data.isActive ? 'Ambulance enabled.' : 'Ambulance disabled.' };
+  return {
+    ok: true,
+    message: withAuditWarning(parsed.data.isActive ? 'Ambulance enabled.' : 'Ambulance disabled.', auditWarning),
+    auditWarning
+  };
 }

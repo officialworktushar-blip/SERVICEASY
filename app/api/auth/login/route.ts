@@ -2,8 +2,17 @@ import { NextResponse } from 'next/server';
 import { friendlyAuthError, getRoleRedirect, type AuthContext } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import { loginSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
+import { clientIp, rateLimit } from '@/src/lib/rateLimit';
 
 export async function POST(request: Request) {
+  const rate = await rateLimit(`auth:login:${clientIp(request)}`, 10, 600);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many sign-in attempts. Please wait a few minutes.' },
+      { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
+    );
+  }
+
   let payload: unknown;
   try {
     payload = await request.json();

@@ -2,6 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, CheckCircle2, FileText, PauseCircle, RotateCcw, XCircle } from 'lucide-react';
 import {
   moderateResponderAction,
@@ -91,6 +92,7 @@ export function ResponderDetail({ data }: { data: ResponderDetailData }) {
   const [reasonDialog, setReasonDialog] = useState<ReasonDialog>(null);
   const [reason, setReason] = useState('');
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
 
   function runModeration(action: 'approve' | 'reject' | 'suspend' | 'reactivate', rejectReason?: string) {
     setError(null);
@@ -102,7 +104,10 @@ export function ResponderDetail({ data }: { data: ResponderDetailData }) {
     startTransition(async () => {
       const result = await moderateResponderAction(form);
       if (!result.ok) setError(result.error || 'Could not update the responder.');
-      else window.location.reload();
+      else {
+        if (result.auditWarning && result.message) setError(result.message);
+        router.refresh();
+      }
     });
   }
 
@@ -121,7 +126,10 @@ export function ResponderDetail({ data }: { data: ResponderDetailData }) {
     startTransition(async () => {
       const result = await verifyResponderDocumentAction(form);
       if (!result.ok) setError(result.error || 'Could not update the document.');
-      else window.location.reload();
+      else {
+        if (result.auditWarning && result.message) setError(result.message);
+        router.refresh();
+      }
     });
   }
 

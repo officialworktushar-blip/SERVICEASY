@@ -51,7 +51,8 @@ export function SettingsForm({ settings, updatedAt }: { settings: AppSettings; u
         setFieldErrors(result.fieldErrors || {});
         return;
       }
-      setSuccess(result.message || 'Settings saved.');
+      if (result.auditWarning && result.message) setError(result.message);
+      else setSuccess(result.message || 'Settings saved.');
       router.refresh();
     });
   }

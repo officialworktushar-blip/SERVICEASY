@@ -171,6 +171,7 @@ export function CategoriesManager({ categories }: { categories: AmbulanceCategor
       }
       setDialogOpen(false);
       setForm(emptyForm);
+      if (result.auditWarning && result.message) setError(result.message);
       router.refresh();
     });
   }
@@ -181,7 +182,10 @@ export function CategoriesManager({ categories }: { categories: AmbulanceCategor
     startTransition(async () => {
       const result = await reorderCategoriesAction(data);
       if (!result.ok) setError(result.error || 'Could not save the order.');
-      else router.refresh();
+      else {
+        if (result.auditWarning && result.message) setError(result.message);
+        router.refresh();
+      }
     });
   }
 
@@ -219,6 +223,7 @@ export function CategoriesManager({ categories }: { categories: AmbulanceCategor
         return;
       }
       setDeleteId(null);
+      if (result.auditWarning && result.message) setError(result.message);
       router.refresh();
     });
   }

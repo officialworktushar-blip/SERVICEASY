@@ -17,7 +17,9 @@ Run these files in the Supabase SQL editor, in this exact order. Each file is st
 | 11 | `migrations/011_payments.sql` | Adds payment/refund idempotency constraints and the atomic Razorpay webhook RPC. |
 | 12 | `migrations/012_dispatch.sql` | Adds dispatch request indexes and the responder reject RPC. |
 | 13 | `migrations/014_tracking.sql` | Adds token-scoped live location/status broadcasts and tracking/admin assignment RPCs. |
-| 14 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
+| 14 | `migrations/015_admin_operations.sql` | Adds admin-only reassignment/cancellation RPCs and refund idempotency keys. |
+| 15 | `migrations/016_security_hardening.sql` | Fixes role/approval self-escalation, tightens function grants, makes audit/rate-limit tables service-write only, and tightens Realtime token topics. |
+| 16 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
 
 `migrations/013_optional_cron.sql` is commented and optional. Run it only when Supabase `pg_cron` and `pg_net` should call the dispatch and stale-responder endpoints directly.
 
@@ -26,6 +28,8 @@ Run these files in the Supabase SQL editor, in this exact order. Each file is st
 The seeded hospitals are clearly named `SAMPLE - ...` with placeholder coordinates near Delhi NCR, Noida and Ghaziabad. Replace or delete them from Admin → Hospitals before going live.
 
 Responder documents are private. They live in the `responder-documents` Storage bucket; only the owning responder and admins can access them, and admins view them through short-lived signed URLs.
+
+Refund requests store an idempotency key so retries cannot issue the same Razorpay refund twice.
 
 ## Create the first admin
 
@@ -107,7 +111,12 @@ where id = 'RESPONDER_UUID';
 
 ## Admin RPCs
 
-- `admin_assign_responder(booking_id, responder_id)` — admin-only override that assigns an available approved responder of the same category to a searching booking.
+These functions are executed by audited admin API routes with the service role. Direct `authenticated` calls are revoked.
+
+- `admin_assign_responder(booking_id, responder_id)` — overrides a searching booking with an available approved responder of the same category.
+- `admin_reassign_responder(booking_id, responder_id)` — replaces an active responder with another available approved responder of the same category.
+- `admin_cancel_booking(booking_id, reason)` — releases the responder, cancels pending requests and flags paid bookings for refund.
+- `admin_claim_refund(payment_id, amount, reason, idempotency_key)` — atomically rechecks the remaining balance and reserves a pending refund for Razorpay.
 
 Customer tracking subscribes to token-scoped Supabase Realtime broadcasts. The customer never receives direct read access to `responder_locations`; broadcasts contain only the assigned responder's coordinates, heading, speed and update time for that booking token.
 

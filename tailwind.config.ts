@@ -23,7 +23,7 @@ const config: Config = {
           100: '#E6EAF3',
           200: '#C7D0E3',
           300: '#9FADCA',
-          400: '#6E82AC',
+          400: '#52688F',
           500: '#3F5686',
           600: '#263C68',
           700: '#1B3057',
@@ -51,7 +51,7 @@ const config: Config = {
         foreground: '#14264A',
         muted: {
           DEFAULT: '#F4F6FA',
-          foreground: '#6E82AC'
+          foreground: '#52688F'
         },
         primary: {
           DEFAULT: '#14264A',

@@ -21,6 +21,7 @@ export default function PaymentSuccessPage({
 
   return (
     <main className="container flex min-h-[70vh] max-w-xl items-center py-10">
+      <h1 className="sr-only">Payment received</h1>
       <CheckoutRedirect href={trackingHref} seconds={5} />
       <Card className="w-full">
         <CardHeader className="items-center text-center">

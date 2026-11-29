@@ -5,15 +5,11 @@ import {
   geocodeSearchSchema,
   zodMessage
 } from '@/lib/validation';
-
-type NominatimItem = {
-  place_id: number;
-  display_name: string;
-  lat: string;
-  lon: string;
-  type?: string;
-  category?: string;
-};
+import {
+  isNominatimItem,
+  parseNominatimItems,
+  sanitizeNominatimItem
+} from '@/src/lib/maps/osm';
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -60,7 +56,8 @@ export async function GET(request: NextRequest) {
         signal: AbortSignal.timeout(8000)
       });
       if (!response.ok) throw new Error('Geocoder unavailable');
-      return NextResponse.json(await response.json());
+      const data: unknown = await response.json();
+      return NextResponse.json(isNominatimItem(data) ? sanitizeNominatimItem(data) : {});
     }
 
     const parsed = geocodeSearchSchema.safeParse({
@@ -82,8 +79,8 @@ export async function GET(request: NextRequest) {
       signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) throw new Error('Geocoder unavailable');
-    const data = (await response.json()) as NominatimItem[];
-    return NextResponse.json(data);
+    const data: unknown = await response.json();
+    return NextResponse.json(parseNominatimItems(data));
   } catch {
     return NextResponse.json(
       { error: 'Location search is temporarily unavailable.' },

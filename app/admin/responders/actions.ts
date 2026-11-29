@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
-import { logAdminAction } from '@/lib/audit';
+import { logAdminActionSafe as logAdminAction, withAuditWarning } from '@/lib/audit';
 import { requireAdmin } from '@/lib/auth';
 import {
   cleanDocumentMeta,
@@ -97,7 +97,7 @@ export async function moderateResponderAction(formData: FormData): Promise<Actio
     .eq('id', id);
   if (error) return { ok: false, error: 'Could not update the responder.' };
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action,
     entityType: 'responder',
@@ -113,7 +113,7 @@ export async function moderateResponderAction(formData: FormData): Promise<Actio
   });
 
   revalidateResponder(id);
-  return { ok: true, message };
+  return { ok: true, message: withAuditWarning(message, auditWarning), auditWarning };
 }
 
 export async function verifyResponderDocumentAction(formData: FormData): Promise<ActionResult> {
@@ -150,7 +150,7 @@ export async function verifyResponderDocumentAction(formData: FormData): Promise
     .eq('id', responderId);
   if (error) return { ok: false, error: 'Could not verify the document.' };
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: status === 'verified' ? 'verify_document' : 'reject_document',
     entityType: 'responder_document',
@@ -159,5 +159,9 @@ export async function verifyResponderDocumentAction(formData: FormData): Promise
   });
 
   revalidateResponder(responderId);
-  return { ok: true, message: status === 'verified' ? 'Document verified.' : 'Document rejected.' };
+  return {
+    ok: true,
+    message: withAuditWarning(status === 'verified' ? 'Document verified.' : 'Document rejected.', auditWarning),
+    auditWarning
+  };
 }

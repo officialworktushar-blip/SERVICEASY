@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ClipboardList, Home, RefreshCw, User, Wallet } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/brand-logo';
+import { InstallAppButton } from '@/components/shared/install-app-button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { logoutAction } from '@/lib/auth/actions';
@@ -53,6 +54,28 @@ export function ResponderShell({
       <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-navy-100 bg-white px-4">
         <BrandLogo href="/responder" />
         <div className="flex items-center gap-3">
+          <nav className="hidden items-center gap-1 md:flex" aria-label="Responder navigation">
+            {navigation.map((item) => {
+              const Icon = item.icon;
+              const active =
+                item.href === '/responder' ? pathname === '/responder' : pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex items-center gap-1.5 rounded-md px-2.5 py-2 text-sm font-semibold',
+                    active ? 'bg-emergency-50 text-emergency-700' : 'text-navy-600 hover:bg-surface'
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+          <InstallAppButton />
           <span className="hidden text-sm font-semibold sm:block">{userLabel}</span>
           <form action={logoutAction}>
             <Button type="submit" variant="outline" size="sm">

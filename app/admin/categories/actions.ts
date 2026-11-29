@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
-import { logAdminAction } from '@/lib/audit';
+import { logAdminActionSafe as logAdminAction, withAuditWarning } from '@/lib/audit';
 import { requireAdmin } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import type { Json } from '@/lib/supabase/types';
@@ -71,7 +71,7 @@ export async function createCategoryAction(formData: FormData): Promise<ActionRe
     };
   }
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: 'create',
     entityType: 'ambulance_category',
@@ -79,7 +79,7 @@ export async function createCategoryAction(formData: FormData): Promise<ActionRe
     changes: asJson(values)
   });
   refreshCategoryPages();
-  return { ok: true, message: 'Category created.' };
+  return { ok: true, message: withAuditWarning('Category created.', auditWarning), auditWarning };
 }
 
 export async function updateCategoryAction(formData: FormData): Promise<ActionResult> {
@@ -119,7 +119,7 @@ export async function updateCategoryAction(formData: FormData): Promise<ActionRe
     };
   }
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: 'update',
     entityType: 'ambulance_category',
@@ -127,7 +127,7 @@ export async function updateCategoryAction(formData: FormData): Promise<ActionRe
     changes: asJson({ before, after: values })
   });
   refreshCategoryPages();
-  return { ok: true, message: 'Category updated.' };
+  return { ok: true, message: withAuditWarning('Category updated.', auditWarning), auditWarning };
 }
 
 export async function deleteCategoryAction(formData: FormData): Promise<ActionResult> {
@@ -148,7 +148,7 @@ export async function deleteCategoryAction(formData: FormData): Promise<ActionRe
     return { ok: false, error: 'This category is in use and cannot be deleted.' };
   }
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: 'delete',
     entityType: 'ambulance_category',
@@ -156,7 +156,7 @@ export async function deleteCategoryAction(formData: FormData): Promise<ActionRe
     changes: asJson(before)
   });
   refreshCategoryPages();
-  return { ok: true, message: 'Category deleted.' };
+  return { ok: true, message: withAuditWarning('Category deleted.', auditWarning), auditWarning };
 }
 
 export async function reorderCategoriesAction(formData: FormData): Promise<ActionResult> {
@@ -183,12 +183,12 @@ export async function reorderCategoriesAction(formData: FormData): Promise<Actio
     if (error) return { ok: false, error: 'Could not save the new order.' };
   }
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: 'reorder',
     entityType: 'ambulance_category',
     changes: asJson({ orderedIds: parsed.data.orderedIds })
   });
   refreshCategoryPages();
-  return { ok: true, message: 'Order saved.' };
+  return { ok: true, message: withAuditWarning('Order saved.', auditWarning), auditWarning };
 }

@@ -17,6 +17,9 @@ const serverEnvSchema = z.object({
 let cached: z.infer<typeof serverEnvSchema> | null = null;
 
 export function serverEnv() {
+  if (typeof window !== 'undefined') {
+    throw new Error('serverEnv() must only be used on the server');
+  }
   if (!cached) {
     cached = serverEnvSchema.parse(process.env);
   }

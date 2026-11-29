@@ -342,7 +342,7 @@ export function ResponderDashboard({
       />
 
       {notice && (
-        <Alert variant="emergency">
+        <Alert variant="emergency" role="status" aria-live="polite">
           <AlertTitle>Update</AlertTitle>
           <AlertDescription>{notice}</AlertDescription>
         </Alert>

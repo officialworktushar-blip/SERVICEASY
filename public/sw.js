@@ -1,16 +1,32 @@
-const CACHE_NAME = 'serviceasy-v1';
-const PRECACHE = [
-  '/',
-  '/offline.html',
+const CACHE_NAME = 'serviceasy-static-v2';
+const PRECACHE = ['/offline.html', '/icon.svg', '/manifest.webmanifest'];
+const STATIC_PREFIXES = ['/_next/static/'];
+const STATIC_FILES = new Set([
   '/icon.svg',
+  '/favicon.ico',
+  '/manifest.webmanifest',
   '/icon-192.png',
   '/icon-512.png',
-  '/manifest.webmanifest'
-];
+  '/icon-maskable-192.png',
+  '/icon-maskable-512.png'
+]);
+const NO_CACHE_PREFIXES = ['/api/', '/admin', '/responder', '/_next/data/'];
+
+function isStaticAsset(pathname) {
+  return STATIC_PREFIXES.some((prefix) => pathname.startsWith(prefix)) || STATIC_FILES.has(pathname);
+}
+
+function isExcluded(pathname) {
+  return NO_CACHE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE)));
-  self.skipWaiting();
+  event.waitUntil(
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => Promise.allSettled(PRECACHE.map((path) => cache.add(path))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -28,33 +44,29 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin') || url.pathname.startsWith('/responder')) {
-    return;
-  }
+  if (isExcluded(url.pathname)) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/', copy));
-          return response;
-        })
-        .catch(() => caches.match('/').then((cached) => cached || caches.match('/offline.html')))
+      fetch(request).catch(() => caches.match('/offline.html'))
     );
     return;
   }
 
+  if (!isStaticAsset(url.pathname)) return;
+
   event.respondWith(
     caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((response) => {
-        if (response.ok && !url.pathname.startsWith('/api/')) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      });
+      const network = fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => cached);
+      return cached || network;
     })
   );
 });

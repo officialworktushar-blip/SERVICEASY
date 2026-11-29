@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -32,7 +32,7 @@ const navigation = [
   { href: '/admin/categories', label: 'Categories', icon: Tags },
   { href: '/admin/payments', label: 'Payments', icon: CreditCard },
   { href: '/admin/settings', label: 'Settings', icon: Settings },
-  { href: '/admin/audit-log', label: 'Audit Log', icon: ScrollText }
+  { href: '/admin/audit', label: 'Audit Log', icon: ScrollText }
 ];
 
 export function AdminShell({
@@ -46,6 +46,15 @@ export function AdminShell({
 }) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [drawerOpen]);
 
   if (pathname === '/admin/login') return <>{children}</>;
 
@@ -101,34 +110,31 @@ export function AdminShell({
         />
       )}
 
-      <aside
-        className={cn(
-          'fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-navy-100 bg-white transition-transform lg:hidden',
-          drawerOpen ? 'translate-x-0' : '-translate-x-full'
-        )}
-      >
-        <div className="flex items-center justify-between border-b border-navy-100 px-4 py-4">
-          <BrandLogo href="/admin" />
-          <button
-            type="button"
-            className="rounded-md p-2 text-navy"
-            aria-label="Close navigation"
-            onClick={() => setDrawerOpen(false)}
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Mobile admin navigation">
-          {navItems(() => setDrawerOpen(false))}
-        </nav>
-        <div className="border-t border-navy-100 p-3">
-          <form action={logoutAction}>
-            <Button type="submit" variant="ghost" className="w-full justify-start">
-              Sign out
-            </Button>
-          </form>
-        </div>
-      </aside>
+      {drawerOpen && (
+        <aside className="fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-navy-100 bg-white lg:hidden">
+          <div className="flex items-center justify-between border-b border-navy-100 px-4 py-4">
+            <BrandLogo href="/admin" />
+            <button
+              type="button"
+              className="rounded-md p-2 text-navy"
+              aria-label="Close navigation"
+              onClick={() => setDrawerOpen(false)}
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Mobile admin navigation">
+            {navItems(() => setDrawerOpen(false))}
+          </nav>
+          <div className="border-t border-navy-100 p-3">
+            <form action={logoutAction}>
+              <Button type="submit" variant="ghost" className="w-full justify-start">
+                Sign out
+              </Button>
+            </form>
+          </div>
+        </aside>
+      )}
 
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-navy-100 bg-white px-4 lg:px-6">

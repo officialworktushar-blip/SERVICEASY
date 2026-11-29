@@ -20,6 +20,7 @@ export default async function ResponderRegisterPage() {
 
   return (
     <div className="container flex min-h-[70vh] items-center justify-center py-12">
+      <h1 className="sr-only">Responder registration</h1>
       <div className="w-full max-w-2xl">
         <Card>
           <CardHeader>

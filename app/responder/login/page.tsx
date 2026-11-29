@@ -18,6 +18,7 @@ export default async function ResponderLoginPage({
 
   return (
     <div className="container flex min-h-[70vh] items-center justify-center py-12">
+      <h1 className="sr-only">Responder sign in</h1>
       <div className="w-full max-w-md">
         <Card>
           <CardHeader>

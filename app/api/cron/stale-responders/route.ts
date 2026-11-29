@@ -4,9 +4,11 @@ import { isCronAuthorized } from '@/src/lib/cron-auth';
 
 export const dynamic = 'force-dynamic';
 
+const noStore = { headers: { 'Cache-Control': 'no-store' } };
+
 export async function POST(request: Request) {
   if (!isCronAuthorized(request)) {
-    return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
+    return NextResponse.json({ error: 'Unauthorized.' }, { status: 401, ...noStore });
   }
 
   const admin = createAdminClient();
@@ -14,10 +16,13 @@ export async function POST(request: Request) {
 
   if (error) {
     console.error('[cron] stale responder cleanup failed');
-    return NextResponse.json({ error: 'Could not mark stale responders offline.' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Could not mark stale responders offline.' },
+      { status: 500, ...noStore }
+    );
   }
 
-  return NextResponse.json({ ok: true, marked: Number(data ?? 0) });
+  return NextResponse.json({ ok: true, marked: Number(data ?? 0) }, noStore);
 }
 
 export const GET = POST;

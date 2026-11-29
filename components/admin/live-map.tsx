@@ -93,8 +93,10 @@ const responderRowSchema = z.object({
 });
 
 const assignResultSchema = z.object({
-  ok: z.boolean(),
-  status: z.string()
+  ok: z.boolean().optional(),
+  status: z.string().optional(),
+  error: z.string().optional(),
+  auditWarning: z.boolean().optional()
 });
 
 const activeTripStatuses: BookingStatus[] = ['accepted', 'on_the_way', 'arrived', 'picked_up'];
@@ -324,15 +326,19 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
     }
 
     setBusy(true);
-    const supabase = createClient();
-    const { data: result, error } = await supabase.rpc('admin_assign_responder', {
-      p_booking_id: bookingId.data,
-      p_responder_id: selected.responder.id
+    const response = await fetch(`/api/admin/bookings/${bookingId.data}/assign`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ responderId: selected.responder.id, mode: 'assign' })
     });
-    const parsed = assignResultSchema.safeParse(result);
+    const payload = assignResultSchema.safeParse(await response.json().catch(() => ({})));
 
-    if (error || !parsed.success || !parsed.data.ok) {
-      setNotice(parsed.success ? `Assignment failed: ${parsed.data.status}` : 'Assignment failed.');
+    if (!response.ok || !payload.success || payload.data.ok !== true) {
+      setNotice(
+        payload.success
+          ? `Assignment failed: ${payload.data.error || payload.data.status || 'Unknown error'}`
+          : 'Assignment failed.'
+      );
       setBusy(false);
       return;
     }
@@ -346,7 +352,11 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
     );
     setStatuses((current) => ({ ...current, [selected.responder.id]: 'busy' }));
     setAssignBookingId('');
-    setNotice('Responder assigned to booking.');
+    setNotice(
+      payload.data.auditWarning
+        ? 'Responder assigned, but audit logging failed; ask an administrator to review this action.'
+        : 'Responder assigned to booking.'
+    );
     setBusy(false);
   };
 

@@ -3,4 +3,5 @@ export type ActionResult = {
   error?: string;
   fieldErrors?: Record<string, string>;
   message?: string;
+  auditWarning?: boolean;
 };

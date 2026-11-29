@@ -76,7 +76,8 @@ const emptyLocation: PickedLocation = { lat: null, lng: null, address: '' };
 function normalizeCsvRow(row: Record<string, string>) {
   const clean: Record<string, string> = {};
   Object.entries(row).forEach(([key, value]) => {
-    clean[key.trim().toLowerCase().replace(/[\s_-]+/g, '_')] = value;
+    const safeValue = value.startsWith("'") ? value.slice(1) : value;
+    clean[key.trim().toLowerCase().replace(/[\s_-]+/g, '_')] = safeValue;
   });
   return {
     name: clean.name ?? '',
@@ -90,17 +91,23 @@ function normalizeCsvRow(row: Record<string, string>) {
   };
 }
 
+function csvCell(value: unknown) {
+  const raw = value == null ? '' : String(value);
+  const normalized = raw.normalize('NFKC');
+  return /^[\uFEFF\s\x00-\x1f=+\-@`]/u.test(normalized) ? `'${raw}` : raw;
+}
+
 function exportHospitals(hospitals: Hospital[]) {
   const csv = Papa.unparse(
     hospitals.map((hospital) => ({
-      name: hospital.name,
-      address: hospital.address,
-      phone: hospital.phone ?? '',
-      type: hospital.type,
-      emergency_available: String(hospital.emergency_available),
-      lat: hospital.lat,
-      lng: hospital.lng,
-      is_active: String(hospital.is_active)
+      name: csvCell(hospital.name),
+      address: csvCell(hospital.address),
+      phone: csvCell(hospital.phone ?? ''),
+      type: csvCell(hospital.type),
+      emergency_available: csvCell(String(hospital.emergency_available)),
+      lat: csvCell(hospital.lat),
+      lng: csvCell(hospital.lng),
+      is_active: csvCell(String(hospital.is_active))
     }))
   );
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
@@ -214,6 +221,7 @@ export function HospitalsManager({ hospitals }: { hospitals: Hospital[] }) {
       setEditorOpen(false);
       setForm(emptyForm);
       setLocation(emptyLocation);
+      if (result.auditWarning && result.message) setError(result.message);
       router.refresh();
     });
   }
@@ -225,7 +233,10 @@ export function HospitalsManager({ hospitals }: { hospitals: Hospital[] }) {
     startTransition(async () => {
       const result = await toggleHospitalAction(data);
       if (!result.ok) setError(result.error || 'Could not update the hospital.');
-      else router.refresh();
+      else {
+        if (result.auditWarning && result.message) setError(result.message);
+        router.refresh();
+      }
     });
   }
 
@@ -236,7 +247,10 @@ export function HospitalsManager({ hospitals }: { hospitals: Hospital[] }) {
     startTransition(async () => {
       const result = await deleteHospitalAction(data);
       if (!result.ok) setError(result.error || 'Could not delete the hospital.');
-      else router.refresh();
+      else {
+        if (result.auditWarning && result.message) setError(result.message);
+        router.refresh();
+      }
       setDeleteId(null);
     });
   }
@@ -269,6 +283,7 @@ export function HospitalsManager({ hospitals }: { hospitals: Hospital[] }) {
       setImportOpen(false);
       setCsvRows([]);
       setCsvName('');
+      if (result.auditWarning && result.message) setError(result.message);
       router.refresh();
     });
   }

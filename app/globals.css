@@ -39,8 +39,9 @@ h1, h2, h3, h4, .font-heading {
 }
 
 :focus-visible {
-  outline: 3px solid rgba(215, 38, 61, 0.45);
-  outline-offset: 2px;
+  outline: 3px solid #14264A;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.9);
 }
 
 .leaflet-container {

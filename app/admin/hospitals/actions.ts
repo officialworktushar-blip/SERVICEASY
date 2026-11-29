@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import type { ActionResult } from '@/lib/action-result';
-import { logAdminAction } from '@/lib/audit';
+import { logAdminActionSafe as logAdminAction, withAuditWarning } from '@/lib/audit';
 import { requireAdmin } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import type { Json } from '@/lib/supabase/types';
@@ -66,7 +66,7 @@ export async function createHospitalAction(formData: FormData): Promise<ActionRe
 
   if (error || !data) return { ok: false, error: 'Could not create the hospital.' };
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: 'create',
     entityType: 'hospital',
@@ -74,7 +74,7 @@ export async function createHospitalAction(formData: FormData): Promise<ActionRe
     changes: asJson(values)
   });
   refreshHospitalPages();
-  return { ok: true, message: 'Hospital added.' };
+  return { ok: true, message: withAuditWarning('Hospital added.', auditWarning), auditWarning };
 }
 
 export async function updateHospitalAction(formData: FormData): Promise<ActionResult> {
@@ -103,7 +103,7 @@ export async function updateHospitalAction(formData: FormData): Promise<ActionRe
 
   if (error) return { ok: false, error: 'Could not update the hospital.' };
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: 'update',
     entityType: 'hospital',
@@ -111,7 +111,7 @@ export async function updateHospitalAction(formData: FormData): Promise<ActionRe
     changes: asJson({ before, after: values })
   });
   refreshHospitalPages();
-  return { ok: true, message: 'Hospital updated.' };
+  return { ok: true, message: withAuditWarning('Hospital updated.', auditWarning), auditWarning };
 }
 
 export async function deleteHospitalAction(formData: FormData): Promise<ActionResult> {
@@ -126,7 +126,7 @@ export async function deleteHospitalAction(formData: FormData): Promise<ActionRe
   const { error } = await supabase.from('hospitals').delete().eq('id', id);
   if (error) return { ok: false, error: 'This hospital is in use and cannot be deleted.' };
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: 'delete',
     entityType: 'hospital',
@@ -134,7 +134,7 @@ export async function deleteHospitalAction(formData: FormData): Promise<ActionRe
     changes: asJson(before)
   });
   refreshHospitalPages();
-  return { ok: true, message: 'Hospital deleted.' };
+  return { ok: true, message: withAuditWarning('Hospital deleted.', auditWarning), auditWarning };
 }
 
 export async function toggleHospitalAction(formData: FormData): Promise<ActionResult> {
@@ -147,7 +147,7 @@ export async function toggleHospitalAction(formData: FormData): Promise<ActionRe
   const { error } = await supabase.from('hospitals').update({ is_active: isActive }).eq('id', id);
   if (error) return { ok: false, error: 'Could not update the hospital.' };
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: isActive ? 'enable' : 'disable',
     entityType: 'hospital',
@@ -155,7 +155,11 @@ export async function toggleHospitalAction(formData: FormData): Promise<ActionRe
     changes: asJson({ is_active: isActive })
   });
   refreshHospitalPages();
-  return { ok: true, message: isActive ? 'Hospital enabled.' : 'Hospital disabled.' };
+  return {
+    ok: true,
+    message: withAuditWarning(isActive ? 'Hospital enabled.' : 'Hospital disabled.', auditWarning),
+    auditWarning
+  };
 }
 
 export async function bulkImportHospitalsAction(rows: unknown[]): Promise<BulkResult> {
@@ -197,7 +201,7 @@ export async function bulkImportHospitalsAction(rows: unknown[]): Promise<BulkRe
   const { error } = await supabase.from('hospitals').insert(valid);
   if (error) return { ok: false, error: 'Could not import hospitals.', imported: 0, skipped: rows.length };
 
-  await logAdminAction({
+  const auditWarning = await logAdminAction({
     adminId: admin.user.id,
     action: 'bulk_import',
     entityType: 'hospital',
@@ -206,7 +210,8 @@ export async function bulkImportHospitalsAction(rows: unknown[]): Promise<BulkRe
   refreshHospitalPages();
   return {
     ok: true,
-    message: `Imported ${valid.length} hospital${valid.length === 1 ? '' : 's'}.`,
+    message: withAuditWarning(`Imported ${valid.length} hospital${valid.length === 1 ? '' : 's'}.`, auditWarning),
+    auditWarning,
     imported: valid.length,
     skipped: rows.length - valid.length
   };

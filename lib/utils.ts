@@ -34,10 +34,11 @@ export function formatTime(value: string | Date | null | undefined) {
   return new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit' }).format(date);
 }
 
-export function relativeTime(value: string | Date | null | undefined) {
+export function relativeTime(value: string | Date | null | undefined, referenceTime = Date.now()) {
   if (!value) return 'Never';
   const date = typeof value === 'string' ? new Date(value) : value;
-  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (Number.isNaN(date.getTime())) return 'Never';
+  const seconds = Math.max(0, Math.floor((referenceTime - date.getTime()) / 1000));
   if (seconds < 10) return 'just now';
   if (seconds < 60) return `${seconds}s ago`;
   const minutes = Math.floor(seconds / 60);

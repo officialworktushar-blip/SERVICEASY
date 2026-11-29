@@ -131,19 +131,57 @@ export async function handleRefundProcessed(entity: RefundEntity): Promise<Webho
     refundProcessed: entity as unknown as Json
   });
 
-  const { error: refundError } = await admin.from('refunds').upsert(
-    {
-      payment_id: payment.id,
-      booking_id: payment.booking_id,
-      amount,
-      reason: 'Razorpay refund processed',
-      status: 'processed',
-      razorpay_refund_id: entity.id
-    },
-    { onConflict: 'razorpay_refund_id' }
-  );
+  const entityNotes = (entity as unknown as { notes?: unknown }).notes;
+  const idempotencyKey =
+    entityNotes && typeof entityNotes === 'object' && !Array.isArray(entityNotes)
+      ? (entityNotes as Record<string, unknown>).idempotency_key
+      : null;
 
-  if (refundError) throw new Error('Could not record the processed refund.');
+  if (typeof idempotencyKey === 'string') {
+    const { data: existing, error: existingError } = await admin
+      .from('refunds')
+      .select('id')
+      .eq('idempotency_key', idempotencyKey)
+      .maybeSingle();
+
+    if (existingError) throw new Error('Could not look up the refund.');
+
+    if (existing) {
+      const { error: updateError } = await admin
+        .from('refunds')
+        .update({
+          status: 'processed',
+          razorpay_refund_id: entity.id,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', existing.id);
+      if (updateError) throw new Error('Could not record the processed refund.');
+    } else {
+      const { error: insertError } = await admin.from('refunds').insert({
+        payment_id: payment.id,
+        booking_id: payment.booking_id,
+        amount,
+        reason: 'Razorpay refund processed',
+        status: 'processed',
+        razorpay_refund_id: entity.id,
+        idempotency_key: idempotencyKey
+      });
+      if (insertError) throw new Error('Could not record the processed refund.');
+    }
+  } else {
+    const { error: refundError } = await admin.from('refunds').upsert(
+      {
+        payment_id: payment.id,
+        booking_id: payment.booking_id,
+        amount,
+        reason: 'Razorpay refund processed',
+        status: 'processed',
+        razorpay_refund_id: entity.id
+      },
+      { onConflict: 'razorpay_refund_id' }
+    );
+    if (refundError) throw new Error('Could not record the processed refund.');
+  }
 
   const { data: refunds, error: refundsError } = await admin
     .from('refunds')

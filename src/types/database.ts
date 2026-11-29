@@ -483,6 +483,7 @@ export interface Database {
           reason: string;
           status: 'pending' | 'processed' | 'failed';
           razorpay_refund_id: string | null;
+          idempotency_key: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -494,12 +495,14 @@ export interface Database {
           reason: string;
           status?: 'pending' | 'processed' | 'failed';
           razorpay_refund_id?: string | null;
+          idempotency_key?: string | null;
           created_at?: string;
           updated_at?: string;
         };
         Update: {
           status?: 'pending' | 'processed' | 'failed';
           razorpay_refund_id?: string | null;
+          idempotency_key?: string | null;
           updated_at?: string;
         };
         Relationships: [];
@@ -689,6 +692,32 @@ export interface Database {
       admin_assign_responder: {
         Args: { p_booking_id: string; p_responder_id: string };
         Returns: Json;
+      };
+      admin_reassign_responder: {
+        Args: { p_booking_id: string; p_responder_id: string };
+        Returns: Json;
+      };
+      admin_cancel_booking: {
+        Args: { p_booking_id: string; p_reason?: string | null };
+        Returns: Json;
+      };
+      admin_claim_refund: {
+        Args: {
+          p_payment_id: string;
+          p_amount: number;
+          p_reason: string;
+          p_idempotency_key: string;
+        };
+        Returns: Array<{
+          id: string;
+          payment_id: string;
+          booking_id: string;
+          amount: number;
+          reason: string;
+          status: string;
+          razorpay_refund_id: string | null;
+          idempotency_key: string | null;
+        }>;
       };
     };
     Enums: {

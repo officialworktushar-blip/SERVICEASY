@@ -4,15 +4,17 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { z } from 'zod';
 import { ArrowLeft, Clock3, ExternalLink, MapPin, Navigation, Phone } from 'lucide-react';
+import { BookingOperations, type BookingRequestRow, type BookingResponderOption } from '@/components/admin/booking-operations';
 import { MapView, type MapMarker, type MapPolyline } from '@/src/components/map/map-view';
 import type { LatLng } from '@/src/lib/maps/types';
 import { StatusBadge } from '@/components/shared/state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { createClient } from '@/lib/supabase/client';
 import type { BookingStatus, PaymentStatus, ResponderStatus } from '@/lib/supabase/types';
-import { cn, formatCurrency } from '@/lib/utils';
+import { cn, formatCurrency, formatDateTime, titleCase } from '@/lib/utils';
 
 type LiveLocation = {
   responder_id: string;
@@ -39,6 +41,10 @@ export type BookingDetailData = {
     estimated_fare: number;
     booking_fee: number;
     status: BookingStatus;
+    assigned_responder_id: string | null;
+    refund_flagged: boolean;
+    cancellation_reason: string | null;
+    search_started_at: string | null;
     created_at: string;
     accepted_at: string | null;
     on_the_way_at: string | null;
@@ -58,12 +64,16 @@ export type BookingDetailData = {
   } | null;
   location: LiveLocation | null;
   payment: {
+    id: string;
     status: PaymentStatus;
     amount: number;
     razorpay_payment_id: string | null;
     created_at: string;
   } | null;
   refund: { amount: number; status: string; created_at: string } | null;
+  refunds: { id: string; amount: number; status: string; reason: string; created_at: string }[];
+  candidates: BookingResponderOption[];
+  requests: BookingRequestRow[];
 };
 
 const locationSchema = z.object({
@@ -93,6 +103,10 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
     const interval = window.setInterval(() => setNow(Date.now()), 5000);
     return () => window.clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    setLocation(data.location);
+  }, [data.location]);
 
   useEffect(() => {
     if (!data.responder) return;
@@ -220,6 +234,25 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
         </Button>
       </div>
 
+      <BookingOperations
+        bookingId={data.booking.id}
+        status={data.booking.status}
+        categoryName={data.categoryName}
+        candidates={data.candidates}
+        payment={
+          data.payment?.razorpay_payment_id
+            ? {
+                razorpayPaymentId: data.payment.razorpay_payment_id,
+                amount: data.payment.amount,
+                refunded: data.refunds.reduce(
+                  (sum, refund) => sum + (refund.status === 'failed' ? 0 : refund.amount),
+                  0
+                )
+              }
+            : null
+        }
+      />
+
       <Card className="overflow-hidden">
         <CardHeader>
           <CardTitle>Live map</CardTitle>
@@ -281,6 +314,18 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
               <span className="text-navy-400">Booking fee</span>
               <span className="font-semibold">{formatCurrency(data.booking.booking_fee)}</span>
             </div>
+            {data.booking.cancellation_reason && (
+              <div className="flex items-start justify-between gap-4">
+                <span className="text-navy-400">Cancellation reason</span>
+                <span className="max-w-[60%] text-right font-semibold">{data.booking.cancellation_reason}</span>
+              </div>
+            )}
+            {data.booking.refund_flagged && (
+              <div className="flex items-start justify-between gap-4">
+                <span className="text-navy-400">Refund flag</span>
+                <Badge variant="emergency">Needs review</Badge>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -325,13 +370,56 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
             )}
             {data.refund && (
               <div className="flex items-start justify-between gap-4">
-                <span className="text-navy-400">Refund</span>
+                <span className="text-navy-400">Latest refund</span>
                 <span className="font-semibold">{formatCurrency(data.refund.amount)}</span>
               </div>
             )}
+            {data.refunds.map((refund) => (
+              <div key={refund.id} className="flex items-start justify-between gap-4">
+                <span className="text-navy-400">{titleCase(refund.status)} refund</span>
+                <span className="max-w-[60%] text-right font-semibold">
+                  {formatCurrency(refund.amount)} · {formatDateTime(refund.created_at)}
+                </span>
+              </div>
+            ))}
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Dispatch attempts</CardTitle>
+          <CardDescription>Responders notified for this request and how they answered.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {data.requests.length === 0 ? (
+            <p className="text-sm text-navy-400">No dispatch requests were sent.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Responder</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Distance</TableHead>
+                  <TableHead>Sent</TableHead>
+                  <TableHead>Responded</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {data.requests.map((request) => (
+                  <TableRow key={request.id}>
+                    <TableCell className="font-semibold">{request.responderName || 'Unknown responder'}</TableCell>
+                    <TableCell><Badge variant="secondary">{titleCase(request.status)}</Badge></TableCell>
+                    <TableCell>{request.distanceKm} km</TableCell>
+                    <TableCell className="text-xs text-navy-400">{formatDateTime(request.sentAt)}</TableCell>
+                    <TableCell className="text-xs text-navy-400">{formatDateTime(request.respondedAt)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
