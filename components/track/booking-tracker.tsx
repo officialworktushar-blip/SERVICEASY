@@ -95,7 +95,7 @@ const trackingBroadcastSchema = z
       .optional(),
     timestamps: z
       .object({
-        created_at: z.string().nullable(),
+        created_at: z.string(),
         accepted_at: z.string().nullable(),
         on_the_way_at: z.string().nullable(),
         arrived_at: z.string().nullable(),
@@ -181,8 +181,9 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
     if (!parsed.success) return;
 
     if (parsed.data.status) setStatus(parsed.data.status);
-    if (parsed.data.timestamps) {
-      setTimestamps((current) => ({ ...current, ...parsed.data.timestamps }));
+    const nextTimestamps = parsed.data.timestamps;
+    if (nextTimestamps) {
+      setTimestamps((current) => ({ ...current, ...nextTimestamps }));
     }
 
     if (
@@ -214,7 +215,7 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
       });
 
     const channel = supabase
-      .channel(`booking:${booking.tracking_token}`)
+      .channel(`booking:${booking.tracking_token}`, { config: { private: true } })
       .on('broadcast', { event: 'UPDATE' }, handleBroadcast)
       .on('broadcast', { event: 'INSERT' }, handleBroadcast)
       .subscribe();

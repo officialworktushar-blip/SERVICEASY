@@ -269,6 +269,7 @@ begin
       tg_op,
       tg_op,
       'responder_locations',
+      'public',
       jsonb_build_object(
         'responder_id', new.responder_id,
         'lat', new.lat,
@@ -277,7 +278,8 @@ begin
         'speed', new.speed,
         'updated_at', new.updated_at
       ),
-      v_old
+      v_old,
+      'private'
     );
   end loop;
 
@@ -297,6 +299,7 @@ begin
     'UPDATE',
     'UPDATE',
     'bookings',
+    'public',
     jsonb_build_object(
       'status', new.status,
       'timestamps', jsonb_build_object(
@@ -320,7 +323,8 @@ begin
         'completed_at', old.completed_at,
         'cancelled_at', old.cancelled_at
       )
-    )
+    ),
+    'private'
   );
 
   return null;
@@ -336,6 +340,13 @@ drop trigger if exists broadcast_booking_status on public.bookings;
 create trigger broadcast_booking_status
   after update on public.bookings
   for each row execute function public.broadcast_booking_status();
+
+drop policy if exists "booking_token_broadcasts" on realtime.messages;
+create policy "booking_token_broadcasts" on realtime.messages
+  for select to anon, authenticated
+  using (topic like 'booking:%');
+
+grant select on realtime.messages to anon, authenticated;
 
 revoke all on function public.upsert_responder_location(double precision, double precision, double precision, double precision, double precision, boolean) from public;
 grant execute on function public.upsert_responder_location(double precision, double precision, double precision, double precision, double precision, boolean) to authenticated, service_role;
