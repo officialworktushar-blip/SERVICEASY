@@ -628,6 +628,7 @@ export interface Database {
           p_heading?: number | null;
           p_speed?: number | null;
           p_accuracy?: number | null;
+          p_record_history?: boolean | null;
         };
         Returns: boolean;
       };
@@ -675,6 +676,18 @@ export interface Database {
       };
       get_booking_by_token: {
         Args: { p_token: string };
+        Returns: Json;
+      };
+      get_booking_live_location: {
+        Args: { p_token: string };
+        Returns: Json;
+      };
+      cancel_booking_by_token: {
+        Args: { p_token: string; p_reason?: string | null };
+        Returns: Json;
+      };
+      admin_assign_responder: {
+        Args: { p_booking_id: string; p_responder_id: string };
         Returns: Json;
       };
     };

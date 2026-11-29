@@ -1,15 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ClipboardList, Home, User, Wallet } from 'lucide-react';
+import { ClipboardList, Home, RefreshCw, User, Wallet } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/brand-logo';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { logoutAction } from '@/lib/auth/actions';
-import { createClient } from '@/lib/supabase/client';
 import type { ResponderStatus } from '@/lib/supabase/types';
 import { cn } from '@/lib/utils';
+import { useLocationSharing } from '@/src/hooks/useLocationSharing';
 
 const navigation = [
   { href: '/responder', label: 'Home', icon: Home },
@@ -38,39 +38,15 @@ export function ResponderShell({
   responderStatus?: ResponderStatus | null;
 }) {
   const pathname = usePathname();
-  const supabase = useMemo(() => createClient(), []);
-  const lastLocationSentAt = useRef(0);
+  const isStandalone = standalonePaths.has(pathname);
+  const location = useLocationSharing({
+    responderId,
+    responderStatus,
+    enabled: true,
+    standalone: isStandalone
+  });
 
-  useEffect(() => {
-    if (!responderId) return;
-    if (responderStatus !== 'available' && responderStatus !== 'busy') return;
-    if (standalonePaths.has(pathname) || !navigator.geolocation) return;
-
-    const watchId = navigator.geolocation.watchPosition(
-      async (position) => {
-        if (Date.now() - lastLocationSentAt.current < 10000) return;
-        lastLocationSentAt.current = Date.now();
-
-        const { error } = await supabase.rpc('upsert_responder_location', {
-          p_lat: position.coords.latitude,
-          p_lng: position.coords.longitude,
-          p_heading: position.coords.heading,
-          p_speed: position.coords.speed,
-          p_accuracy: position.coords.accuracy
-        });
-
-        if (error) console.error('[responder] location update failed');
-      },
-      () => {
-        console.error('[responder] location permission unavailable');
-      },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
-    );
-
-    return () => navigator.geolocation.clearWatch(watchId);
-  }, [pathname, responderId, responderStatus, supabase]);
-
-  if (standalonePaths.has(pathname)) return <>{children}</>;
+  if (isStandalone) return <>{children}</>;
 
   return (
     <div className="min-h-screen bg-surface pb-24 md:pb-0">
@@ -85,6 +61,34 @@ export function ResponderShell({
           </form>
         </div>
       </header>
+      {location.message && location.issue !== 'none' && (
+        <div className="mx-auto w-full max-w-3xl px-4 pt-4">
+          <Alert
+            variant={
+              location.issue === 'permission' || location.issue === 'stalled'
+                ? 'emergency'
+                : 'default'
+            }
+          >
+            <AlertTitle>Location sharing</AlertTitle>
+            <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <span>{location.message}</span>
+              {location.issue !== 'stalled' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="self-start"
+                  onClick={location.retry}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Retry
+                </Button>
+              )}
+            </AlertDescription>
+          </Alert>
+        </div>
+      )}
       <div className="mx-auto w-full max-w-3xl p-4">{children}</div>
       <nav
         className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-navy-100 bg-white shadow-card md:hidden"

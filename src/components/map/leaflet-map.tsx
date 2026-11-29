@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import L from 'leaflet';
-import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import type { LatLng } from '@/src/lib/maps/types';
 import { cn } from '@/lib/utils';
 
@@ -11,33 +11,51 @@ export type MapMarker = {
   position: LatLng;
   label?: string;
   detail?: string;
-  variant?: 'ambulance' | 'hospital' | 'pickup' | 'offline' | 'busy';
+  variant?: 'ambulance' | 'available' | 'hospital' | 'pickup' | 'offline' | 'busy' | 'cluster';
+  heading?: number | null;
   draggable?: boolean;
+};
+
+export type MapPolyline = {
+  id: string;
+  points: LatLng[];
+  color?: string;
 };
 
 type LeafletMapProps = {
   center: LatLng;
   zoom?: number;
   markers?: MapMarker[];
+  polylines?: MapPolyline[];
   className?: string;
   onPick?: (position: LatLng) => void;
   onMarkerDragEnd?: (id: string, position: LatLng) => void;
+  onMarkerClick?: (id: string) => void;
   fitTo?: LatLng[];
 };
 
 const markerPaths: Record<NonNullable<MapMarker['variant']>, string> = {
   ambulance: '<path d="M12 5v14M5 12h14"/>',
+  available: '<path d="M12 5v14M5 12h14"/>',
   hospital: '<path d="M12 5v14M5 12h14"/>',
   pickup: '<path d="M12 21s7-6.3 7-11a7 7 0 10-14 0c0 4.7 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   busy: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/>',
+  cluster: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
   offline: '<path d="M5 12h14"/>'
 };
 
-function markerIcon(variant: MapMarker['variant']) {
+function markerIcon(variant: MapMarker['variant'], heading?: number | null) {
   const key = variant || 'ambulance';
+  const canRotate = key === 'ambulance' || key === 'available' || key === 'busy';
+  const degrees =
+    canRotate && typeof heading === 'number' && Number.isFinite(heading)
+      ? Math.round(((heading % 360) + 360) % 360)
+      : 0;
+  const style = degrees ? ` style="transform: rotate(${degrees}deg)"` : '';
+
   return L.divIcon({
     className: '',
-    html: `<div class="serviceasy-marker serviceasy-marker--${key}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${markerPaths[key]}</svg></div>`,
+    html: `<div class="serviceasy-marker serviceasy-marker--${key}"${style}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${markerPaths[key]}</svg></div>`,
     iconSize: [32, 32],
     iconAnchor: [16, 16],
     popupAnchor: [0, -18]
@@ -55,11 +73,16 @@ function ClickHandler({ onPick }: { onPick?: (position: LatLng) => void }) {
 
 function BoundsUpdater({ points }: { points?: LatLng[] }) {
   const map = useMap();
+  const latestPoints = useRef(points);
+  latestPoints.current = points;
+  const pointsKey = points?.map((point) => `${point.lat.toFixed(5)},${point.lng.toFixed(5)}`).join(';') || '';
+
   useEffect(() => {
-    if (!points || points.length < 2) return;
-    const bounds = L.latLngBounds(points.map((point) => [point.lat, point.lng]));
+    const stablePoints = latestPoints.current;
+    if (!stablePoints || stablePoints.length < 2) return;
+    const bounds = L.latLngBounds(stablePoints.map((point) => [point.lat, point.lng]));
     map.fitBounds(bounds, { padding: [48, 48], maxZoom: 15 });
-  }, [map, points]);
+  }, [map, pointsKey]);
   return null;
 }
 
@@ -75,9 +98,11 @@ export default function LeafletMap({
   center,
   zoom = 13,
   markers = [],
+  polylines = [],
   className,
   onPick,
   onMarkerDragEnd,
+  onMarkerClick,
   fitTo
 }: LeafletMapProps) {
   return (
@@ -94,13 +119,23 @@ export default function LeafletMap({
       <ClickHandler onPick={onPick} />
       <BoundsUpdater points={fitTo} />
       <CenterUpdater center={center} />
+      {polylines.map((line) => (
+        <Polyline
+          key={line.id}
+          positions={line.points.map((point) => [point.lat, point.lng])}
+          pathOptions={{ color: line.color || '#d7263d', weight: 4, opacity: 0.8 }}
+        />
+      ))}
       {markers.map((marker) => (
         <Marker
           key={marker.id}
           position={[marker.position.lat, marker.position.lng]}
-          icon={markerIcon(marker.variant)}
+          icon={markerIcon(marker.variant, marker.heading)}
           draggable={marker.draggable}
           eventHandlers={{
+            click() {
+              onMarkerClick?.(marker.id);
+            },
             dragend(event) {
               const target = event.target as L.Marker;
               const position = target.getLatLng();

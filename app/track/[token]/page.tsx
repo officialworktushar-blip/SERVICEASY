@@ -1,12 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
+import { BookingTracker } from '@/components/track/booking-tracker';
 import { CallFallback } from '@/components/booking/call-fallback';
-import { PageHeader, StatusBadge } from '@/components/shared/state';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { PageHeader } from '@/components/shared/state';
 import { defaultSettings, getAppSettings } from '@/lib/settings';
 import { createClient } from '@/lib/supabase/server';
-import { formatCurrency } from '@/lib/utils';
 import { trackingTokenSchema } from '@/lib/validation';
 
 export const metadata: Metadata = { title: 'Track booking' };
@@ -15,7 +14,17 @@ export const dynamic = 'force-dynamic';
 const trackingSchema = z.object({
   id: z.string().uuid(),
   tracking_token: z.string(),
-  status: z.string(),
+  status: z.enum([
+    'pending_payment',
+    'searching',
+    'accepted',
+    'on_the_way',
+    'arrived',
+    'picked_up',
+    'completed',
+    'cancelled',
+    'no_ambulance_found'
+  ]),
   customer_name: z.string(),
   category: z.object({
     name: z.string(),
@@ -50,22 +59,18 @@ const trackingSchema = z.object({
       name: z.string().nullable(),
       phone: z.string().nullable(),
       vehicle_number: z.string(),
-      status: z.string()
+      status: z.enum(['offline', 'available', 'busy'])
     })
     .nullable(),
   payment: z
     .object({
-      status: z.string(),
+      status: z.enum(['created', 'paid', 'failed', 'refunded', 'partially_refunded']),
       amount: z.coerce.number(),
       razorpay_payment_id: z.string().nullable(),
       created_at: z.string()
     })
     .nullable()
 });
-
-function formatDate(value: string | null) {
-  return value ? new Date(value).toLocaleString() : 'Pending';
-}
 
 export default async function TrackBookingPage({ params }: { params: { token: string } }) {
   if (!trackingTokenSchema.safeParse(params.token).success) notFound();
@@ -82,92 +87,15 @@ export default async function TrackBookingPage({ params }: { params: { token: st
     supportPhone = (await getAppSettings()).supportPhone;
   } catch {}
 
-  const value = booking.data;
-  const timeline = [
-    { label: 'Booking created', value: value.timestamps.created_at },
-    { label: 'Search started', value: value.search.started_at },
-    { label: 'Responder accepted', value: value.timestamps.accepted_at },
-    { label: 'On the way', value: value.timestamps.on_the_way_at },
-    { label: 'Arrived', value: value.timestamps.arrived_at },
-    { label: 'Patient picked up', value: value.timestamps.picked_up_at },
-    { label: 'Completed', value: value.timestamps.completed_at }
-  ];
-
   return (
-    <main className="container max-w-3xl py-6 sm:py-10">
+    <main className="container max-w-4xl py-6 sm:py-10">
       <div className="space-y-4">
         <PageHeader
-          title={`Booking ${value.tracking_token.slice(0, 8)}`}
-          description="Live tracking will appear here in the next phase. Your reservation details are below."
+          title={`Booking ${booking.data.tracking_token.slice(0, 8)}`}
+          description="Follow your ambulance in real time and share this secure link with family."
         />
         <CallFallback phone={supportPhone} />
-
-        <Card>
-          <CardHeader className="flex flex-row items-start justify-between gap-3">
-            <div>
-              <CardTitle>{value.category.name}</CardTitle>
-              <CardDescription>{value.category.description}</CardDescription>
-            </div>
-            <StatusBadge status={value.status} />
-          </CardHeader>
-          <CardContent className="grid gap-4 text-sm sm:grid-cols-2">
-            <div>
-              <p className="text-xs text-navy-400">Pickup</p>
-              <p className="font-semibold">{value.pickup.address}</p>
-            </div>
-            <div>
-              <p className="text-xs text-navy-400">Destination</p>
-              <p className="font-semibold">{value.destination.name || value.destination.address}</p>
-            </div>
-            <div>
-              <p className="text-xs text-navy-400">Estimated distance</p>
-              <p className="font-semibold">{value.distance_km} km</p>
-            </div>
-            <div>
-              <p className="text-xs text-navy-400">Estimated trip fare</p>
-              <p className="font-semibold">{formatCurrency(value.estimated_fare)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-navy-400">Booking fee</p>
-              <p className="font-semibold">{formatCurrency(value.booking_fee)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-navy-400">Contact</p>
-              <p className="font-semibold">{value.customer_name}</p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Status timeline</CardTitle>
-            <CardDescription>Each milestone updates automatically as the trip progresses.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ol className="space-y-3">
-              {timeline.map((item) => (
-                <li key={item.label} className="flex items-center justify-between gap-4 border-b border-navy-50 pb-2 text-sm last:border-0">
-                  <span className="font-medium">{item.label}</span>
-                  <span className="text-xs text-navy-400">{formatDate(item.value)}</span>
-                </li>
-              ))}
-            </ol>
-          </CardContent>
-        </Card>
-
-        {value.responder && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Assigned responder</CardTitle>
-            </CardHeader>
-            <CardContent className="text-sm">
-              <p className="font-semibold">{value.responder.name || 'Responder'}</p>
-              <p className="text-xs text-navy-400">
-                {value.responder.vehicle_number} · {value.responder.phone || 'Phone hidden'}
-              </p>
-            </CardContent>
-          </Card>
-        )}
+        <BookingTracker booking={booking.data} supportPhone={supportPhone} />
       </div>
     </main>
   );

@@ -16,7 +16,8 @@ Run these files in the Supabase SQL editor, in this exact order. Each file is st
 | 10 | `migrations/010_enquiries.sql` | Creates the public enquiry inbox for enquiry-only ambulance categories. |
 | 11 | `migrations/011_payments.sql` | Adds payment/refund idempotency constraints and the atomic Razorpay webhook RPC. |
 | 12 | `migrations/012_dispatch.sql` | Adds dispatch request indexes and the responder reject RPC. |
-| 13 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
+| 13 | `migrations/014_tracking.sql` | Adds token-scoped live location/status broadcasts and tracking/admin assignment RPCs. |
+| 14 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
 
 `migrations/013_optional_cron.sql` is commented and optional. Run it only when Supabase `pg_cron` and `pg_net` should call the dispatch and stale-responder endpoints directly.
 
@@ -85,6 +86,8 @@ where id = 'RESPONDER_UUID';
 
 - `create_booking(...)` — creates a booking in `pending_payment` and returns an unguessable `tracking_token`.
 - `get_booking_by_token(token)` — the only public way to read a booking.
+- `get_booking_live_location(token)` — returns the assigned responder's latest location only for an active tracked booking.
+- `cancel_booking_by_token(token, reason)` — lets the token holder cancel before dispatch accepts a responder.
 - `get_hospitals_near(lat, lng, limit)` — nearby active hospitals with distance.
 
 ## Responder RPCs
@@ -101,5 +104,11 @@ where id = 'RESPONDER_UUID';
 - `find_nearby_responders(...)` — PostGIS candidate query for dispatch.
 - `mark_stale_responders_offline()` — called by the stale-location cron.
 - `consume_rate_limit(...)` — database-backed rate limiting.
+
+## Admin RPCs
+
+- `admin_assign_responder(booking_id, responder_id)` — admin-only override that assigns an available approved responder of the same category to a searching booking.
+
+Customer tracking subscribes to token-scoped Supabase Realtime broadcasts. The customer never receives direct read access to `responder_locations`; broadcasts contain only the assigned responder's coordinates, heading, speed and update time for that booking token.
 
 Never call the service-role-only RPCs from the browser.

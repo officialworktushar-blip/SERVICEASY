@@ -71,6 +71,14 @@ h1, h2, h3, h4, .font-heading {
   background: #d7263d;
 }
 
+.serviceasy-marker--available {
+  background: #16a34a;
+}
+
+.serviceasy-marker--cluster {
+  background: #14264a;
+}
+
 .serviceasy-marker--hospital {
   background: #14264a;
 }

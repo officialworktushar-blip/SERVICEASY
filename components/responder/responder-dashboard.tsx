@@ -68,6 +68,10 @@ const requestStatusSchema = z.object({
   status: z.enum(['sent', 'accepted', 'rejected', 'expired', 'cancelled'])
 });
 
+const responderStatusSchema = z.object({
+  status: z.enum(['offline', 'available', 'busy'])
+});
+
 const bookingPreviewSchema = z.object({
   customer_name: z.string(),
   pickup_address: z.string(),
@@ -227,6 +231,29 @@ export function ResponderDashboard({
       void supabase.removeChannel(channel);
     };
   }, [responderId, status, supabase]);
+
+  useEffect(() => {
+    const channel = supabase
+      .channel(`responder-status-${responderId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'responders',
+          filter: `id=eq.${responderId}`
+        },
+        (payload) => {
+          const row = responderStatusSchema.safeParse(payload.new);
+          if (row.success) setStatus(row.data.status);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [responderId, supabase]);
 
   const toggleOnline = useCallback(async () => {
     if (activeTrip) {
