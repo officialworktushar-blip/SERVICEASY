@@ -14,6 +14,13 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { publicEnv } from '@/lib/env';
 
+const resourceLinks: { href: string; label: string; detail: string; icon: LucideIcon }[] = [
+  { href: '/how-it-works', label: 'How it works', detail: 'Four clear steps from pin to pickup.', icon: BookOpen },
+  { href: '/ambulances', label: 'Ambulance types', detail: 'Find the right level of care.', icon: Ambulance },
+  { href: '/hospitals', label: 'Hospitals we cover', detail: 'See nearby facilities and coverage.', icon: Building2 },
+  { href: '/contact', label: 'Support 24/7', detail: 'Talk to a real person any time.', icon: LifeBuoy }
+];
+
 export default function HomePage() {
   return (
     <>
@@ -68,14 +75,7 @@ export default function HomePage() {
             </p>
           </div>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {(
-              [
-                { href: '/how-it-works', label: 'How it works', detail: 'Four clear steps from pin to pickup.', icon: BookOpen },
-                { href: '/ambulances', label: 'Ambulance types', detail: 'Find the right level of care.', icon: Ambulance },
-                { href: '/hospitals', label: 'Hospitals we cover', detail: 'See nearby facilities and coverage.', icon: Building2 },
-                { href: '/contact', label: 'Support 24/7', detail: 'Talk to a real person any time.', icon: LifeBuoy }
-              ] as { href: string; label: string; detail: string; icon: LucideIcon }[]
-            ).map((item) => (
+            {resourceLinks.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}

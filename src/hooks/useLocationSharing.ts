@@ -20,10 +20,27 @@ type WakeLockLike = {
 };
 
 type WakeLockNavigator = Navigator & {
-  wakeLock?: {
+  wakeLock: {
     request: (type: 'screen') => Promise<WakeLockLike>;
   };
 };
+
+function isWakeLockNavigator(value: object): value is WakeLockNavigator {
+  if (!('wakeLock' in value)) return false;
+  const manager: unknown = value.wakeLock;
+  if (typeof manager !== 'object' || manager === null) return false;
+  if (!('request' in manager)) return false;
+  return typeof manager.request === 'function';
+}
+
+function hasGeolocation() {
+  return (
+    typeof navigator !== 'undefined' &&
+    typeof navigator.geolocation?.getCurrentPosition === 'function' &&
+    typeof navigator.geolocation?.watchPosition === 'function' &&
+    typeof navigator.geolocation?.clearWatch === 'function'
+  );
+}
 
 export function useLocationSharing({
   responderId,
@@ -56,12 +73,11 @@ export function useLocationSharing({
   const cancelledRef = useRef(false);
 
   const requestWakeLock = useCallback(async () => {
-    const lockNavigator = navigator as WakeLockNavigator;
-    if (!lockNavigator.wakeLock) return;
+    if (!isWakeLockNavigator(navigator)) return;
 
     try {
       if (wakeLock.current && !wakeLock.current.released) return;
-      const lock = await lockNavigator.wakeLock.request('screen');
+      const lock = await navigator.wakeLock.request('screen');
       if (disposedRef.current) {
         void lock.release().catch(() => undefined);
         return;
@@ -127,9 +143,9 @@ export function useLocationSharing({
     disposedRef.current = false;
     cancelledRef.current = false;
 
-    if (!shouldShare || typeof navigator === 'undefined' || !navigator.geolocation) {
+    if (!shouldShare || !hasGeolocation()) {
       activeTrip.current = false;
-      if (watchId.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+      if (watchId.current !== null && hasGeolocation()) {
         navigator.geolocation.clearWatch(watchId.current);
         watchId.current = null;
       }
@@ -284,7 +300,7 @@ export function useLocationSharing({
       cancelled = true;
       disposedRef.current = true;
       cancelledRef.current = true;
-      if (watchId.current !== null && navigator.geolocation) {
+      if (watchId.current !== null && hasGeolocation()) {
         navigator.geolocation.clearWatch(watchId.current);
         watchId.current = null;
       }

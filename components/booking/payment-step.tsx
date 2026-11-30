@@ -13,6 +13,12 @@ import { formatCurrency } from '@/lib/utils';
 type RazorpayCheckout = new (options: Record<string, unknown>) => { open: () => void };
 type VerifyOutcome = 'verified' | 'invalid' | 'unavailable';
 
+declare global {
+  interface Window {
+    Razorpay?: RazorpayCheckout;
+  }
+}
+
 const createOrderResponseSchema = z.object({
   orderId: z.string().min(1),
   amountPaise: z.number().int().positive(),
@@ -34,7 +40,7 @@ const scriptId = 'razorpay-checkout-script';
 
 function getCheckoutConstructor(): RazorpayCheckout | null {
   if (typeof window === 'undefined') return null;
-  return (window as Window & { Razorpay?: RazorpayCheckout }).Razorpay ?? null;
+  return typeof window.Razorpay === 'function' ? window.Razorpay : null;
 }
 
 function loadCheckoutScript(): Promise<boolean> {

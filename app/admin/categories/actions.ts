@@ -6,6 +6,7 @@ import { logAdminActionSafe as logAdminAction, withAuditWarning } from '@/lib/au
 import { requireAdmin } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import type { Json } from '@/lib/supabase/types';
+import { isJson } from '@/lib/utils';
 import {
   categoryCreateSchema,
   categoryReorderSchema,
@@ -30,7 +31,10 @@ function payloadFromForm(formData: FormData) {
 }
 
 function asJson(value: unknown): Json {
-  return value as Json;
+  if (!isJson(value)) {
+    throw new Error('Value is not JSON-compatible.');
+  }
+  return value;
 }
 
 function refreshCategoryPages() {
@@ -175,11 +179,11 @@ export async function reorderCategoriesAction(formData: FormData): Promise<Actio
   }
 
   const supabase = createClient();
-  for (let index = 0; index < parsed.data.orderedIds.length; index += 1) {
+  for (const [index, id] of parsed.data.orderedIds.entries()) {
     const { error } = await supabase
       .from('ambulance_categories')
       .update({ sort_order: index + 1 })
-      .eq('id', parsed.data.orderedIds[index]);
+      .eq('id', id);
     if (error) return { ok: false, error: 'Could not save the new order.' };
   }
 

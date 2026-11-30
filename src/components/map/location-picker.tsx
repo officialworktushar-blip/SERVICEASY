@@ -72,7 +72,8 @@ export function LocationPicker({
         if (!active) return;
         setResults(places);
       } catch (error) {
-        if (active && (error as Error).name !== 'AbortError') {
+        const isAbortError = error instanceof Error && error.name === 'AbortError';
+        if (active && !isAbortError) {
           setSearchError('Address search is unavailable. Enter coordinates manually.');
         }
       } finally {
@@ -124,7 +125,7 @@ export function LocationPicker({
   }
 
   function useCurrentLocation() {
-    if (!navigator.geolocation) {
+    if (typeof navigator === 'undefined' || typeof navigator.geolocation?.getCurrentPosition !== 'function') {
       setSearchError('Geolocation is not supported by this browser.');
       return;
     }

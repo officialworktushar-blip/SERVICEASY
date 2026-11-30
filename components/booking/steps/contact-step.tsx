@@ -16,6 +16,10 @@ import { contactDetailsSchema, zodFieldErrors, zodMessage } from '@/lib/validati
 import type { BookingContact } from '../types';
 import { StepActions } from '../step-actions';
 
+function isRelationship(value: string): value is BookingContact['relationship'] {
+  return value === 'self' || value === 'family' || value === 'friend' || value === 'colleague' || value === 'other';
+}
+
 export function ContactStep({
   value,
   onChange,
@@ -74,7 +78,9 @@ export function ContactStep({
           <Label htmlFor="contact-relationship">Relationship to patient</Label>
           <Select
             value={value.relationship}
-            onValueChange={(relationship) => onChange({ ...value, relationship: relationship as BookingContact['relationship'] })}
+            onValueChange={(relationship) => {
+              if (isRelationship(relationship)) onChange({ ...value, relationship });
+            }}
           >
             <SelectTrigger id="contact-relationship">
               <SelectValue />

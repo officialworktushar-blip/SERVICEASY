@@ -1,4 +1,5 @@
 import type { Json } from '@/lib/supabase/types';
+import { isRecord } from '@/lib/utils';
 
 export const responderDocumentTypes = ['license', 'rc', 'permit', 'id'] as const;
 
@@ -26,8 +27,8 @@ export const responderDocumentLabels: Record<ResponderDocumentType, string> = {
 };
 
 export function parseResponderDocuments(value: Json | null | undefined): ResponderDocuments {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  const raw = value as Record<string, Json | undefined>;
+  if (!isRecord(value)) return {};
+  const raw = value;
   const result: ResponderDocuments = {};
 
   if (typeof raw.verification_status === 'string') result.verification_status = raw.verification_status;
@@ -35,8 +36,8 @@ export function parseResponderDocuments(value: Json | null | undefined): Respond
 
   for (const type of responderDocumentTypes) {
     const item = raw[type];
-    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-    const record = item as Record<string, Json | undefined>;
+    if (!isRecord(item)) continue;
+    const record = item;
     if (typeof record.path !== 'string') continue;
 
     result[type] = {

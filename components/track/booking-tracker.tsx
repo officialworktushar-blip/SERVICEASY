@@ -366,18 +366,22 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
 
   const shareTracking = useCallback(async () => {
     const url = window.location.href;
-    if ('share' in navigator) {
-      try {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({ title: 'SERVICEASY ambulance tracking', url });
         return;
-      } catch {
-        return;
       }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
     }
 
     try {
-      await navigator.clipboard.writeText(url);
-      if (mountedRef.current) setNotice('Tracking link copied.');
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+        if (mountedRef.current) setNotice('Tracking link copied.');
+      } else if (mountedRef.current) {
+        setNotice(url);
+      }
     } catch {
       if (mountedRef.current) setNotice(url);
     }

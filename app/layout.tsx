@@ -26,8 +26,8 @@ export const metadata: Metadata = {
   category: 'Medical transport',
   manifest: '/manifest.webmanifest',
   icons: {
-    icon: '/icon.svg',
-    apple: '/icon.svg'
+    icon: '/logo.webp',
+    apple: '/logo.webp'
   },
   appleWebApp: {
     capable: true,
@@ -49,7 +49,7 @@ export const metadata: Metadata = {
     description,
     images: [
       {
-        url: '/icon.svg',
+        url: '/logo.webp',
         width: 512,
         height: 512,
         alt: 'SERVICEASY ambulance support logo'
@@ -60,7 +60,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title,
     description,
-    images: ['/icon.svg']
+    images: ['/logo.webp']
   },
   robots: {
     index: true,

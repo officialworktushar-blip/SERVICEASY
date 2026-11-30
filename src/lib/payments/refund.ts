@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { logAdminAction } from '@/lib/audit';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Json } from '@/lib/supabase/types';
+import { isRecord } from '@/lib/utils';
 import {
   noAmbulanceRefundSchema,
   razorpayRefundResponseSchema,
@@ -226,14 +227,9 @@ export async function refundNoAmbulanceFound(
 ): Promise<IssueRefundResult> {
   const result = await processNoAmbulanceRefund(input);
 
-  const rawBookingId =
-    typeof input === 'object' && input !== null && 'bookingId' in input
-      ? (input as { bookingId?: unknown }).bookingId
-      : null;
-  const rawReason =
-    typeof input === 'object' && input !== null && 'reason' in input
-      ? (input as { reason?: unknown }).reason
-      : null;
+  const inputRecord = isRecord(input) ? input : {};
+  const rawBookingId = 'bookingId' in inputRecord ? inputRecord.bookingId : null;
+  const rawReason = 'reason' in inputRecord ? inputRecord.reason : null;
   const actor = context.actor ?? 'cron';
 
   try {

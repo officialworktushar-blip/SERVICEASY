@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { AlertTriangle, Inbox, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -116,9 +115,14 @@ const statusVariant: Record<BookingStatus, 'default' | 'emergency' | 'success' |
   no_ambulance_found: 'emergency'
 };
 
+function isBookingStatus(value: string): value is BookingStatus {
+  return Object.prototype.hasOwnProperty.call(statusVariant, value);
+}
+
 export function StatusBadge({ status }: { status: BookingStatus | string }) {
-  const value = status as BookingStatus;
-  return <Badge variant={statusVariant[value] || 'secondary'}>{titleCase(value)}</Badge>;
+  const validStatus = isBookingStatus(status) ? status : null;
+  const variant = validStatus ? statusVariant[validStatus] : 'secondary';
+  return <Badge variant={variant}>{titleCase(status)}</Badge>;
 }
 
 export function StepIndicator({ current, total }: { current: number; total: number }) {

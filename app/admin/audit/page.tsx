@@ -28,7 +28,7 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: S
     to: firstValue(searchParams.to) || undefined,
     q: firstValue(searchParams.q) || undefined
   });
-  const filters = parsed.success ? parsed.data : {};
+  const filters = parsed.success ? parsed.data : adminAuditQuerySchema.parse({});
 
   const supabase = createClient();
   const { data } = await supabase

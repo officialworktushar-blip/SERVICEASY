@@ -12,6 +12,7 @@ import {
 } from '@/lib/responder-documents';
 import { createClient } from '@/lib/supabase/server';
 import type { Json } from '@/lib/supabase/types';
+import { isJson } from '@/lib/utils';
 import {
   documentVerificationSchema,
   responderModerationSchema,
@@ -20,7 +21,10 @@ import {
 } from '@/lib/validation';
 
 function asJson(value: unknown): Json {
-  return value as Json;
+  if (!isJson(value)) {
+    throw new Error('Value is not JSON-compatible.');
+  }
+  return value;
 }
 
 function revalidateResponder(id: string) {

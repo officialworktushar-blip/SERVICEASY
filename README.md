@@ -125,7 +125,7 @@ Never expose `CRON_SECRET` to the browser.
 
 The service worker caches static assets only. It never caches `/api/`, `/admin`, `/responder`, or auth responses.
 
-Icons are source-controlled as `public/icon.svg`. PNG exports must be added manually before production.
+The logo is source-controlled as `public/logo.webp`.
 
 ## Vercel / deploy
 
@@ -172,7 +172,7 @@ https://YOUR_DOMAIN/api/razorpay/webhook
 - Nominatim has usage limits; production traffic should use a properly configured provider or self-hosted instance.
 - No in-app SMS or OTP is sent; booking confirmation is emailed manually from the Gmail account to the ambulance mailbox.
 - No terminal commands were run during documentation/security edits here; lint, typecheck, and build must be run by the developer.
-- PNG PWA icons must be exported manually from `public/icon.svg`.
+- The PWA icon uses `public/logo.webp`.
 
 ## Go-live checklist / लाइव होने की जाँच
 
@@ -181,7 +181,7 @@ https://YOUR_DOMAIN/api/razorpay/webhook
 - Set production env vars and HTTPS site URL.
 - Add Razorpay webhook and verify signature with a test event.
 - Confirm no Vercel cron schedules are configured.
-- Export all PWA icons.
+- Verify `public/logo.webp` is deployed.
 - Run `npm run lint`, `npm run typecheck`, and `npm run build`.
 - Check response headers for CSP, HSTS, `X-Frame-Options`, and `Referrer-Policy`.
 - Confirm browser bundle contains no service-role key or payment secret.
@@ -191,11 +191,6 @@ https://YOUR_DOMAIN/api/razorpay/webhook
 
 ## Manual steps for this workspace
 
-1. Export from `public/icon.svg`:
-   - `public/icon-192.png` — 192×192, any.
-   - `public/icon-512.png` — 512×512, any.
-   - `public/icon-maskable-192.png` — 192×192, maskable with safe zone padding.
-   - `public/icon-maskable-512.png` — 512×512, maskable with safe zone padding.
-2. Apply `supabase/migrations/016_security_hardening.sql`.
-3. Run `npm install`, `npm run lint`, `npm run typecheck`, and `npm run build`.
-4. Verify the Razorpay webhook in the deployed environment.
+1. Apply `supabase/migrations/016_security_hardening.sql`.
+2. Run `npm install`, `npm run lint`, `npm run typecheck`, and `npm run build`.
+3. Verify the Razorpay webhook in the deployed environment.

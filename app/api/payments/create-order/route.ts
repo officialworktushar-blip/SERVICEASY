@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { publicEnv, serverEnv } from '@/lib/env';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
-import type { Json } from '@/lib/supabase/types';
 import { paymentOrderCreateSchema, razorpayOrderResponseSchema, zodMessage } from '@/lib/validation';
+import { toJson } from '@/lib/utils';
 import { inrToPaise } from '@/src/lib/payments/amount';
 import { getRazorpay } from '@/src/lib/payments/razorpay';
 import { clientIp, rateLimit } from '@/src/lib/rateLimit';
@@ -120,7 +120,7 @@ export async function POST(request: Request) {
       amount: amountInr,
       currency: 'INR',
       status: 'created',
-      raw: order.data as unknown as Json
+      raw: toJson(order.data)
     },
     { onConflict: 'razorpay_order_id' }
   );

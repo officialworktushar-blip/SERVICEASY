@@ -28,6 +28,10 @@ type ContactField = keyof ContactValues;
 
 const emptyValues: ContactValues = { name: '', phone: '', email: '', message: '' };
 
+function isContactField(value: unknown): value is ContactField {
+  return value === 'name' || value === 'phone' || value === 'email' || value === 'message';
+}
+
 export function ContactForm({ phone }: { phone: string }) {
   const [values, setValues] = useState<ContactValues>(emptyValues);
   const [errors, setErrors] = useState<Partial<Record<ContactField, string>>>({});
@@ -44,8 +48,8 @@ export function ContactForm({ phone }: { phone: string }) {
     if (!parsed.success) {
       const nextErrors: Partial<Record<ContactField, string>> = {};
       for (const issue of parsed.error.issues) {
-        const field = issue.path[0] as ContactField | undefined;
-        if (field && !nextErrors[field]) nextErrors[field] = issue.message;
+        const field = issue.path[0];
+        if (isContactField(field) && !nextErrors[field]) nextErrors[field] = issue.message;
       }
       setErrors(nextErrors);
       return;

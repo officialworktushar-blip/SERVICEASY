@@ -47,7 +47,8 @@ function normalize(item: NominatimItem): Place {
 async function request(url: string, signal?: AbortSignal) {
   const response = await fetch(url, { signal, headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error('Location search is unavailable right now.');
-  return (await response.json()) as unknown;
+  const data: unknown = await response.json();
+  return data;
 }
 
 export const osmProvider: MapProvider = {

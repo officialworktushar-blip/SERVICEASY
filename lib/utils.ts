@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import type { Json } from '@/lib/supabase/types';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -71,4 +72,34 @@ export function distanceLabel(km: number | string | null | undefined) {
 export function safeNumber(value: unknown, fallback = 0) {
   const number = Number(value);
   return Number.isFinite(number) ? number : fallback;
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function isJson(value: unknown): value is Json {
+  if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.every((item) => isJson(item));
+  }
+  if (typeof value !== 'object') {
+    return false;
+  }
+  for (const child of Object.values(value)) {
+    const item: unknown = child;
+    if (item !== undefined && !isJson(item)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function toJson(value: unknown): Json {
+  if (!isJson(value)) {
+    throw new Error('Value is not JSON-compatible.');
+  }
+  return value;
 }

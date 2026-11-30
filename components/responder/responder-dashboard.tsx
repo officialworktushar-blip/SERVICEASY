@@ -86,13 +86,21 @@ const requestResultSchema = z.object({
   status: z.string().optional()
 });
 
+function isAudioContextClass(value: unknown): value is typeof AudioContext {
+  return typeof value === 'function';
+}
+
+function getWebkitAudioContext(value: object): typeof AudioContext | null {
+  if (!('webkitAudioContext' in value)) return null;
+  const candidate: unknown = value.webkitAudioContext;
+  return isAudioContextClass(candidate) ? candidate : null;
+}
+
 function playAlert(): number | null {
   let closeTimer: number | null = null;
 
   try {
-    const AudioContextClass =
-      window.AudioContext ||
-      (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const AudioContextClass = window.AudioContext ?? getWebkitAudioContext(window);
 
     if (AudioContextClass) {
       const context = new AudioContextClass();
@@ -114,7 +122,9 @@ function playAlert(): number | null {
     console.error('[responder] alert sound failed');
   }
 
-  if ('vibrate' in navigator) navigator.vibrate([250, 120, 250, 120, 400]);
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    navigator.vibrate([250, 120, 250, 120, 400]);
+  }
   return closeTimer;
 }
 
@@ -168,7 +178,7 @@ export function ResponderDashboard({
     let active = true;
     let permissionStatus: PermissionStatus | null = null;
     navigator.permissions
-      .query({ name: 'geolocation' as PermissionName })
+      .query({ name: 'geolocation' })
       .then((result) => {
         if (!active) return;
         permissionStatus = result;

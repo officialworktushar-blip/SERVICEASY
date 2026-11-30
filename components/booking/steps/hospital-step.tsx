@@ -39,19 +39,27 @@ export function HospitalStep({
   const [manualMode, setManualMode] = useState(manualDestination.lat !== null);
 
   useEffect(() => {
-    const pickupLat = pickup.lat;
-    const pickupLng = pickup.lng;
-    if (pickupLat === null || pickupLng === null) return;
     let active = true;
     const supabase = createClient();
 
     async function loadHospitals() {
+      const lat = pickup.lat;
+      const lng = pickup.lng;
+      if (lat === null || lng === null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+        if (active) {
+          setHospitals([]);
+          setError(null);
+          setLoading(false);
+        }
+        return;
+      }
+
       setLoading(true);
       setError(null);
       try {
         const { data, error: rpcError } = await supabase.rpc('get_hospitals_near', {
-          p_lat: pickupLat,
-          p_lng: pickupLng,
+          p_lat: lat,
+          p_lng: lng,
           p_limit: 100
         });
         if (!active) return;

@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server';
 import type { Json } from '@/lib/supabase/types';
 import { settingsMutationSchema } from '@/lib/validation';
+import { isJson, isRecord } from '@/lib/utils';
 
 export type AppSettings = {
   bookingFee: number;
@@ -28,7 +29,7 @@ export const defaultSettings: AppSettings = {
 
 function asRecord(value: Json | undefined): Record<string, unknown> {
   if (value && typeof value === 'object' && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
+    return isRecord(value) ? value : {};
   }
   return {};
 }
@@ -44,9 +45,10 @@ function stringOr(value: unknown, fallback: string) {
 export async function getAppSettings(): Promise<AppSettings> {
   const supabase = createClient();
   const { data } = await supabase.from('settings').select('key, value');
-  const values = new Map<string, Json>(
-    (data ?? []).map((row) => [row.key, row.value as Json] as [string, Json])
-  );
+  const values = new Map<string, Json>();
+  for (const row of data ?? []) {
+    if (isJson(row.value)) values.set(row.key, row.value);
+  }
 
   const booking = asRecord(values.get('booking_fee'));
   const radii = asRecord(values.get('radii'));
@@ -55,12 +57,10 @@ export async function getAppSettings(): Promise<AppSettings> {
   const stale = asRecord(values.get('responder_stale_timeout'));
   const support = asRecord(values.get('support_phone'));
 
-  const legacyKm = Array.isArray(radii.km) ? radii.km : [];
+  const legacyKm: unknown[] = Array.isArray(radii.km) ? radii.km : [];
   const firstLegacyKm = typeof legacyKm[0] === 'number' ? legacyKm[0] : undefined;
-  const lastLegacyKm =
-    legacyKm.length > 0 && typeof legacyKm[legacyKm.length - 1] === 'number'
-      ? (legacyKm[legacyKm.length - 1] as number)
-      : undefined;
+  const lastLegacy = legacyKm[legacyKm.length - 1];
+  const lastLegacyKm = typeof lastLegacy === 'number' ? lastLegacy : undefined;
 
   return settingsMutationSchema.parse({
     bookingFee: numberOr(booking.amount, defaultSettings.bookingFee),

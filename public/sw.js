@@ -1,15 +1,7 @@
 const CACHE_NAME = 'serviceasy-static-v2';
-const PRECACHE = ['/offline.html', '/icon.svg', '/manifest.webmanifest'];
+const PRECACHE = ['/offline.html', '/logo.webp', '/manifest.webmanifest'];
 const STATIC_PREFIXES = ['/_next/static/'];
-const STATIC_FILES = new Set([
-  '/icon.svg',
-  '/favicon.ico',
-  '/manifest.webmanifest',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/icon-maskable-192.png',
-  '/icon-maskable-512.png'
-]);
+const STATIC_FILES = new Set(['/logo.webp', '/manifest.webmanifest']);
 const NO_CACHE_PREFIXES = ['/api/', '/admin', '/responder', '/_next/data/'];
 
 function isStaticAsset(pathname) {

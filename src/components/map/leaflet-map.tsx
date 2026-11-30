@@ -137,7 +137,8 @@ export default function LeafletMap({
               onMarkerClick?.(marker.id);
             },
             dragend(event) {
-              const target = event.target as L.Marker;
+              const target: unknown = event.target;
+              if (!(target instanceof L.Marker)) return;
               const position = target.getLatLng();
               onMarkerDragEnd?.(marker.id, { lat: position.lat, lng: position.lng });
             }

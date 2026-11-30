@@ -1,0 +1,9 @@
+
+> serviceasy@0.1.0 typecheck
+> tsc --noEmit
+
+components/booking/steps/hospital-step.tsx(53,11): error TS2322: Type 'number | null' is not assignable to type 'number'.
+  Type 'null' is not assignable to type 'number'.
+components/booking/steps/hospital-step.tsx(54,11): error TS2322: Type 'number | null' is not assignable to type 'number'.
+  Type 'null' is not assignable to type 'number'.
+components/track/booking-tracker.tsx(379,23): error TS2339: Property 'clipboard' does not exist on type 'never'.

@@ -9,7 +9,7 @@ import {
   parseResponderDocuments
 } from '@/lib/responder-documents';
 import { createClient } from '@/lib/supabase/server';
-import type { Json } from '@/lib/supabase/types';
+import { toJson } from '@/lib/utils';
 import {
   responderDocumentUploadSchema,
   zodFieldErrors,
@@ -50,7 +50,7 @@ export async function saveResponderDocumentAction(formData: FormData): Promise<A
 
   const { error } = await supabase
     .from('responders')
-    .update({ documents: documents as Json })
+    .update({ documents: toJson(documents) })
     .eq('id', responder.id);
   if (error) return { ok: false, error: 'Could not save the document record.' };
 
@@ -60,11 +60,11 @@ export async function saveResponderDocumentAction(formData: FormData): Promise<A
     action: 'upload_document',
     entity_type: 'responder_document',
     entity_id: responder.id,
-    changes: {
+    changes: toJson({
       documentType: values.documentType,
       fileName: values.fileName,
       path: values.path
-    } as Json
+    })
   });
   if (auditError) return { ok: false, error: 'Document saved, but the audit log could not be written.' };
 

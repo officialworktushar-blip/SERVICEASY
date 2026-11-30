@@ -92,9 +92,18 @@ function dayKey(value: Date) {
   return `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, '0')}-${String(value.getUTCDate()).padStart(2, '0')}`;
 }
 
+function isAudioContextClass(value: unknown): value is typeof AudioContext {
+  return typeof value === 'function';
+}
+
+function getWebkitAudioContext(value: object): typeof AudioContext | null {
+  if (!('webkitAudioContext' in value)) return null;
+  const candidate: unknown = value.webkitAudioContext;
+  return isAudioContextClass(candidate) ? candidate : null;
+}
+
 function createAudioContext() {
-  const audioWindow = window as Window & { webkitAudioContext?: typeof AudioContext };
-  const AudioContextClass = window.AudioContext ?? audioWindow.webkitAudioContext;
+  const AudioContextClass = window.AudioContext ?? getWebkitAudioContext(window);
   if (!AudioContextClass) return null;
 
   try {

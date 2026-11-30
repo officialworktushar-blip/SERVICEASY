@@ -6,6 +6,7 @@ import { logAdminActionSafe as logAdminAction, withAuditWarning } from '@/lib/au
 import { requireAdmin } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import type { Json } from '@/lib/supabase/types';
+import { isJson } from '@/lib/utils';
 import {
   ambulanceCreateSchema,
   ambulanceToggleSchema,
@@ -35,7 +36,10 @@ function payloadFromForm(formData: FormData) {
 }
 
 function asJson(value: unknown): Json {
-  return value as Json;
+  if (!isJson(value)) {
+    throw new Error('Value is not JSON-compatible.');
+  }
+  return value;
 }
 
 function revalidateFleet() {

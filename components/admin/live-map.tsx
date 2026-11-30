@@ -15,6 +15,8 @@ import { createClient } from '@/lib/supabase/client';
 import type { BookingStatus, ResponderStatus } from '@/lib/supabase/types';
 import { cn } from '@/lib/utils';
 
+const statusFilterSchema = z.enum(['all', 'available', 'busy', 'offline']);
+
 type LiveLocation = {
   responder_id: string;
   lat: number;
@@ -290,7 +292,7 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
           position: { lat: row.location.lat, lng: row.location.lng },
           label: row.name,
           detail: `${row.responder.vehicle_number} · ${row.stale ? 'Stale' : row.status}`,
-          variant: (row.stale ? 'offline' : row.status === 'available' ? 'available' : row.status === 'busy' ? 'busy' : 'offline') as MapMarker['variant'],
+          variant: row.stale ? 'offline' : row.status === 'available' ? 'available' : row.status === 'busy' ? 'busy' : 'offline',
           heading: row.location.heading
         }));
 
@@ -435,7 +437,10 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value as 'all' | ResponderStatus)}
+                  onChange={(event) => {
+                    const parsed = statusFilterSchema.safeParse(event.target.value);
+                    if (parsed.success) setStatusFilter(parsed.data);
+                  }}
                   className="h-10 rounded-md border border-navy-200 bg-white px-3 text-sm"
                   aria-label="Filter by status"
                 >

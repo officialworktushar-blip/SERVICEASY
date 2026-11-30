@@ -5,7 +5,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { logAdminActionSafe as logAdminAction, withAuditWarning } from '@/lib/audit';
 import { requireAdmin } from '@/lib/auth';
 import { getAppSettings, saveAppSettings } from '@/lib/settings';
-import type { Json } from '@/lib/supabase/types';
+import { toJson } from '@/lib/utils';
 import {
   settingsMutationSchema,
   zodFieldErrors,
@@ -41,7 +41,7 @@ export async function saveSettingsAction(formData: FormData): Promise<ActionResu
     adminId: admin.user.id,
     action: 'update',
     entityType: 'settings',
-    changes: { before, after: parsed.data } as unknown as Json
+    changes: toJson({ before, after: parsed.data })
   });
 
   revalidatePath('/admin/settings');

@@ -97,7 +97,9 @@ export default async function AdminDashboardPage() {
     if (dayCounts.has(key)) dayCounts.set(key, (dayCounts.get(key) ?? 0) + 1);
     const categoryName = categoryMap.get(booking.category_id) || 'Ambulance';
     categoryCounts.set(categoryName, (categoryCounts.get(categoryName) ?? 0) + 1);
-    hourCounts[created.getUTCHours()].bookings += 1;
+    const bucket = hourCounts[created.getUTCHours()];
+    if (!bucket) continue;
+    bucket.bookings += 1;
   }
 
   const staleResponders = responders
@@ -114,21 +116,25 @@ export default async function AdminDashboardPage() {
       };
     });
 
-  const longSearches = bookings
-    .filter(
-      (row) =>
-        row.status === 'searching' &&
-        row.search_started_at &&
-        Date.parse(row.search_started_at) < Date.parse(longSearchBefore)
-    )
-    .map((row) => ({
-      id: `search-${row.id}`,
-      kind: 'long_search' as const,
-      title: 'Search is taking too long',
-      detail: `${row.customer_name} · ${row.pickup_address}`,
-      href: `/admin/bookings/${row.id}`,
-      createdAt: row.search_started_at as string
-    }));
+  const longSearches = bookings.flatMap((row) => {
+    if (
+      row.status !== 'searching' ||
+      !row.search_started_at ||
+      Date.parse(row.search_started_at) >= Date.parse(longSearchBefore)
+    ) {
+      return [];
+    }
+    return [
+      {
+        id: `search-${row.id}`,
+        kind: 'long_search' as const,
+        title: 'Search is taking too long',
+        detail: `${row.customer_name} · ${row.pickup_address}`,
+        href: `/admin/bookings/${row.id}`,
+        createdAt: row.search_started_at
+      }
+    ];
+  });
 
   const data: AdminDashboardData = {
     categories: categories.map((row) => ({ id: row.id, name: row.name })),

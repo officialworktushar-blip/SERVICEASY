@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/types';
 import {
   razorpayOrderResponseSchema,
   razorpayPaymentEntitySchema,
   razorpayRefundEntitySchema
 } from '@/lib/validation';
+import { isRecord, toJson } from '@/lib/utils';
 import { mergePaymentRaw, paiseToInr } from './amount';
 import { getRazorpay } from './razorpay';
 
@@ -42,11 +42,8 @@ async function reconcileMissingOrder(orderId: string) {
   const order = razorpayOrderResponseSchema.safeParse(orderData);
   if (!order.success) return;
 
-  const notes = (orderData as { notes?: unknown }).notes;
-  const bookingId =
-    notes && typeof notes === 'object' && !Array.isArray(notes)
-      ? (notes as Record<string, unknown>).booking_id
-      : null;
+  const notes: unknown = order.data.notes;
+  const bookingId = isRecord(notes) ? notes.booking_id : null;
 
   if (typeof bookingId !== 'string' || !z.string().uuid().safeParse(bookingId).success) return;
 
@@ -58,7 +55,7 @@ async function reconcileMissingOrder(orderId: string) {
       amount: paiseToInr(order.data.amount),
       currency: order.data.currency,
       status: 'created',
-      raw: order.data as unknown as Json
+      raw: toJson(order.data)
     },
     { onConflict: 'razorpay_order_id' }
   );
@@ -76,7 +73,7 @@ async function recordPaymentEvent(
     p_order_id: entity.order_id,
     p_payment_id: entity.id,
     p_amount: paiseToInr(entity.amount),
-    p_raw: entity as unknown as Json,
+    p_raw: toJson(entity),
     p_failed: failed
   });
 
@@ -128,14 +125,11 @@ export async function handleRefundProcessed(entity: RefundEntity): Promise<Webho
 
   const amount = paiseToInr(entity.amount);
   const raw = mergePaymentRaw(payment.raw, {
-    refundProcessed: entity as unknown as Json
+    refundProcessed: toJson(entity)
   });
 
-  const entityNotes = (entity as unknown as { notes?: unknown }).notes;
-  const idempotencyKey =
-    entityNotes && typeof entityNotes === 'object' && !Array.isArray(entityNotes)
-      ? (entityNotes as Record<string, unknown>).idempotency_key
-      : null;
+  const entityNotes: unknown = entity.notes;
+  const idempotencyKey = isRecord(entityNotes) ? entityNotes.idempotency_key : null;
 
   if (typeof idempotencyKey === 'string') {
     const { data: existing, error: existingError } = await admin

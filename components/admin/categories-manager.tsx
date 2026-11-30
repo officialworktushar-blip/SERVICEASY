@@ -79,7 +79,8 @@ function reordered(items: AmbulanceCategory[], fromId: string, toId: string) {
   const from = copy.findIndex((item) => item.id === fromId);
   const to = copy.findIndex((item) => item.id === toId);
   if (from < 0 || to < 0) return items;
-  const [moved] = copy.splice(from, 1);
+  const moved = copy.splice(from, 1)[0];
+  if (!moved) return items;
   copy.splice(to, 0, moved);
   return copy.map((item, index) => ({ ...item, sort_order: index + 1 }));
 }

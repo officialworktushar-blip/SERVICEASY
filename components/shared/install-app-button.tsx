@@ -5,6 +5,16 @@ import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { INSTALL_EVENT, type ServiceWorkerInstallEvent } from '@/components/shared/pwa-registrar';
 
+function isServiceWorkerInstallEvent(value: unknown): value is ServiceWorkerInstallEvent {
+  return (
+    value instanceof Event &&
+    'prompt' in value &&
+    typeof value.prompt === 'function' &&
+    'userChoice' in value &&
+    value.userChoice instanceof Promise
+  );
+}
+
 export function InstallAppButton() {
   const [promptEvent, setPromptEvent] = useState<ServiceWorkerInstallEvent | null>(null);
   const mountedRef = useRef(true);
@@ -20,13 +30,8 @@ export function InstallAppButton() {
     if (window.matchMedia('(display-mode: standalone)').matches) return;
     const onPrompt = (event: Event) => {
       const detail: unknown = event instanceof CustomEvent ? event.detail : null;
-      if (
-        detail &&
-        typeof detail === 'object' &&
-        'prompt' in detail &&
-        typeof detail.prompt === 'function'
-      ) {
-        setPromptEvent(detail as ServiceWorkerInstallEvent);
+      if (isServiceWorkerInstallEvent(detail)) {
+        setPromptEvent(detail);
       }
     };
     window.addEventListener(INSTALL_EVENT, onPrompt);

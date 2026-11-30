@@ -18,7 +18,7 @@ export function BrandLogo({
   return (
     <Link href={href} className={cn('flex items-center gap-2.5', className)} aria-label="SERVICEASY home">
       <Image
-        src="/icon.svg"
+        src="/logo.webp"
         alt=""
         aria-hidden="true"
         width={44}
