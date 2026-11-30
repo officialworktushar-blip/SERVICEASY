@@ -36,12 +36,17 @@ export async function POST(request: Request) {
   const { fullName, phone, email, password, vehicleNumber, categoryId, licenseNo } = parsed.data;
   const admin = createAdminClient();
 
-  const { data: category } = await admin
+  const { data: category, error: categoryError } = await admin
     .from('ambulance_categories')
     .select('id')
     .eq('id', categoryId)
     .eq('is_active', true)
     .maybeSingle();
+
+  if (categoryError) {
+    console.error('[register-responder] failed to load category', { categoryId, error: categoryError });
+    return NextResponse.json({ error: 'Unable to validate the selected category.' }, { status: 500 });
+  }
 
   if (!category) {
     return NextResponse.json(
@@ -95,6 +100,7 @@ export async function POST(request: Request) {
   );
 
   if (responderError) {
+    console.error('[register-responder] failed to create responder record', { userId: user.id, error: responderError });
     return NextResponse.json(
       { error: 'Your account was created but the responder record could not be saved. Please contact support.' },
       { status: 500 }

@@ -54,11 +54,15 @@ export async function moderateResponderAction(formData: FormData): Promise<Actio
 
   const { id, action, reason } = parsed.data;
   const supabase = createClient();
-  const { data: responder } = await supabase
+  const { data: responder, error: responderError } = await supabase
     .from('responders')
     .select('*')
     .eq('id', id)
     .maybeSingle();
+  if (responderError) {
+    console.error('[admin/responders] failed to load responder', { id, error: responderError });
+    return { ok: false, error: 'Could not load the responder.' };
+  }
   if (!responder) return { ok: false, error: 'Responder not found.' };
 
   const documents = parseResponderDocuments(responder.documents);
@@ -99,7 +103,10 @@ export async function moderateResponderAction(formData: FormData): Promise<Actio
       documents: asJson(documents)
     })
     .eq('id', id);
-  if (error) return { ok: false, error: 'Could not update the responder.' };
+  if (error) {
+    console.error('[admin/responders] failed to update responder', { id, error });
+    return { ok: false, error: 'Could not update the responder.' };
+  }
 
   const auditWarning = await logAdminAction({
     adminId: admin.user.id,
@@ -134,11 +141,15 @@ export async function verifyResponderDocumentAction(formData: FormData): Promise
 
   const { responderId, documentType, status, reason } = parsed.data;
   const supabase = createClient();
-  const { data: responder } = await supabase
+  const { data: responder, error: responderError } = await supabase
     .from('responders')
     .select('id, documents')
     .eq('id', responderId)
     .maybeSingle();
+  if (responderError) {
+    console.error('[admin/responders] failed to load responder document', { responderId, error: responderError });
+    return { ok: false, error: 'Could not load the responder.' };
+  }
   if (!responder) return { ok: false, error: 'Responder not found.' };
 
   const documents = parseResponderDocuments(responder.documents);
@@ -152,7 +163,10 @@ export async function verifyResponderDocumentAction(formData: FormData): Promise
     .from('responders')
     .update({ documents: asJson(documents) })
     .eq('id', responderId);
-  if (error) return { ok: false, error: 'Could not verify the document.' };
+  if (error) {
+    console.error('[admin/responders] failed to verify responder document', { responderId, error });
+    return { ok: false, error: 'Could not verify the document.' };
+  }
 
   const auditWarning = await logAdminAction({
     adminId: admin.user.id,
