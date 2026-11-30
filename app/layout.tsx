@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import 'leaflet/dist/leaflet.css';
 import './globals.css';
-import { SiteHeader } from '@/components/shared/site-header';
-import { SiteFooter } from '@/components/shared/site-footer';
 import { ToastProvider } from '@/components/ui/toast';
 import { PwaRegistrar } from '@/components/shared/pwa-registrar';
 import { publicEnv } from '@/lib/env';
@@ -87,17 +85,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="min-h-screen bg-white">
         <ToastProvider>
           <PwaRegistrar />
-          <a
-            href="#main-content"
-            className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[110] focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg"
-          >
-            Skip to content
-          </a>
-          <SiteHeader />
-          <div id="main-content" className="min-h-[60vh]">
-            {children}
-          </div>
-          <SiteFooter />
+          {children}
         </ToastProvider>
       </body>
     </html>

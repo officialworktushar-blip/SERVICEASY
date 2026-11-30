@@ -47,10 +47,27 @@ export function ResponderShell({
     standalone: isStandalone
   });
 
-  if (isStandalone) return <>{children}</>;
+  const skipLink = (
+    <a
+      href="#main-content"
+      className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[110] focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg"
+    >
+      Skip to content
+    </a>
+  );
+
+  if (isStandalone) {
+    return (
+      <>
+        {skipLink}
+        <div id="main-content">{children}</div>
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-surface pb-24 md:pb-0">
+      {skipLink}
       <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-navy-100 bg-white px-4">
         <BrandLogo href="/responder" />
         <div className="flex items-center gap-3">
@@ -112,7 +129,7 @@ export function ResponderShell({
           </Alert>
         </div>
       )}
-      <div className="mx-auto w-full max-w-3xl p-4">{children}</div>
+      <div id="main-content" className="mx-auto w-full max-w-3xl p-4">{children}</div>
       <nav
         className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-navy-100 bg-white shadow-card md:hidden"
         aria-label="Responder navigation"

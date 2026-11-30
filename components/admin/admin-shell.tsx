@@ -56,7 +56,23 @@ export function AdminShell({
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [drawerOpen]);
 
-  if (pathname === '/admin/login') return <>{children}</>;
+  const skipLink = (
+    <a
+      href="#main-content"
+      className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[110] focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:shadow-lg"
+    >
+      Skip to content
+    </a>
+  );
+
+  if (pathname === '/admin/login') {
+    return (
+      <>
+        {skipLink}
+        <div id="main-content">{children}</div>
+      </>
+    );
+  }
 
   const isActive = (href: string) =>
     href === '/admin' ? pathname === '/admin' : pathname === href || pathname.startsWith(`${href}/`);
@@ -164,7 +180,7 @@ export function AdminShell({
             </form>
           </div>
         </header>
-        <div className="p-4 lg:p-6">{children}</div>
+        <div id="main-content" className="p-4 lg:p-6">{children}</div>
       </div>
     </div>
   );
