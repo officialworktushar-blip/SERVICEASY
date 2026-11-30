@@ -8,17 +8,19 @@ export type BookingCategory = Pick<
   'id' | 'name' | 'description' | 'icon' | 'base_price' | 'per_km_price' | 'is_enquiry_only'
 >;
 
-export type NearbyHospital = {
-  id: string;
-  name: string;
-  address: string;
-  phone: string | null;
-  type: string;
-  emergency_available: boolean;
-  lat: number;
-  lng: number;
-  distance_km: number;
-};
+const hospitalSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  address: z.string(),
+  phone: z.string().nullable(),
+  type: z.string(),
+  emergency_available: z.boolean(),
+  lat: z.coerce.number(),
+  lng: z.coerce.number(),
+  distance_km: z.coerce.number()
+});
+
+export type NearbyHospital = z.infer<typeof hospitalSchema>;
 
 export type BookingContact = {
   customerName: string;
@@ -67,17 +69,7 @@ export const emptyBookingDraft: BookingDraft = {
   trackingToken: null
 };
 
-export const nearbyHospitalSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  address: z.string(),
-  phone: z.string().nullable(),
-  type: z.string(),
-  emergency_available: z.boolean(),
-  lat: z.number(),
-  lng: z.number(),
-  distance_km: z.number()
-});
+export const nearbySchema = z.array(hospitalSchema);
 
 export const bookingQuoteViewSchema = z.object({
   distanceKm: z.number(),
