@@ -63,8 +63,13 @@ export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
         return;
       }
 
-      router.push(data.redirectTo || '/');
+      if (!data.redirectTo) {
+        setError('Unable to complete sign in. Please try again.');
+        return;
+      }
+
       router.refresh();
+      router.replace(data.redirectTo);
     } catch {
       setError('Unable to reach the server. Check your connection and try again.');
     } finally {

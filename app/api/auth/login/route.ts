@@ -7,6 +7,7 @@ import {
 } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import type { UserRole } from '@/lib/supabase/types';
 import { loginSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
 import { clientIp, rateLimit } from '@/src/lib/rateLimit';
 
@@ -48,6 +49,31 @@ async function signOutAfterFailure(supabase: ReturnType<typeof createClient>, us
   } catch (error) {
     logLoginFailure('auth.signOut_after_failure', userId, error);
   }
+}
+
+function resolveRedirectTarget(
+  next: string | undefined,
+  roleRedirect: string,
+  expectedRole: UserRole | undefined,
+  userId: string
+) {
+  const fallback = (reason: string) => {
+    console.error('[auth/login] redirect fallback', {
+      step: 'redirect.resolve',
+      userId,
+      reason
+    });
+    return roleRedirect;
+  };
+
+  if (!next) return roleRedirect;
+  if (next === '/' || !next.startsWith('/') || next.startsWith('//')) return fallback('unsafe_next');
+  if (expectedRole === 'admin' && !next.startsWith('/admin')) return fallback('next_outside_admin');
+  if (expectedRole === 'responder' && !next.startsWith('/responder')) return fallback('next_outside_responder');
+  if (expectedRole === 'customer' && (next.startsWith('/admin') || next.startsWith('/responder'))) {
+    return fallback('next_outside_customer');
+  }
+  return next;
 }
 
 export async function POST(request: Request) {
@@ -180,7 +206,7 @@ export async function POST(request: Request) {
   };
 
   const roleRedirect = getRoleRedirect(context);
-  const redirectTo = next && next.startsWith('/') && !next.startsWith('//') ? next : roleRedirect;
+  const redirectTo = resolveRedirectTarget(next, roleRedirect, expectedRole, userId);
 
   return NextResponse.json({ redirectTo });
 }

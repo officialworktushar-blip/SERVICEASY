@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import type { Database } from '@/lib/supabase/types';
+import { createAdminClient } from '@/lib/supabase/admin';
+import type { ApprovalStatus, Database, UserRole } from '@/lib/supabase/types';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -13,11 +14,53 @@ const responderStatusPages = new Set([
 ]);
 const responderProfilePages = new Set(['/responder/profile']);
 
+type RoleData = {
+  role: UserRole | null;
+  approvalStatus: ApprovalStatus | null;
+  error: unknown;
+};
+
+async function loadRoleData(userId: string): Promise<RoleData> {
+  try {
+    const admin = createAdminClient();
+    const [profileResult, responderResult] = await Promise.all([
+      admin.from('profiles').select('role').eq('id', userId).maybeSingle(),
+      admin.from('responders').select('approval_status').eq('profile_id', userId).maybeSingle()
+    ]);
+
+    if (profileResult.error) return { role: null, approvalStatus: null, error: profileResult.error };
+    if (responderResult.error) return { role: null, approvalStatus: null, error: responderResult.error };
+
+    return {
+      role: profileResult.data?.role ?? null,
+      approvalStatus: responderResult.data?.approval_status ?? null,
+      error: null
+    };
+  } catch (error) {
+    return { role: null, approvalStatus: null, error };
+  }
+}
+
+function errorDetails(error: unknown) {
+  if (error && typeof error === 'object') {
+    const value = error as { message?: unknown; code?: unknown; details?: unknown };
+    return {
+      message: typeof value.message === 'string' ? value.message : String(error),
+      code: value.code ?? null,
+      details: value.details ?? null
+    };
+  }
+  return { message: String(error), code: null, details: null };
+}
+
+function logAuthRedirect(reason: string, details: Record<string, unknown> = {}) {
+  console.error('[middleware] auth redirect', { reason, ...details });
+}
+
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const pendingCookies: { name: string; value: string; options: CookieOptions }[] = [];
-
-  let response = NextResponse.next({ request });
+  const response = NextResponse.next({ request });
 
   const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
     cookies: {
@@ -30,17 +73,18 @@ export async function middleware(request: NextRequest) {
           request.cookies.set(name, value);
           response.cookies.set(name, value, options);
         });
-        response = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) => {
-          response.cookies.set(name, value, options);
-        });
       }
     }
   });
 
   const {
-    data: { user }
+    data: { user },
+    error: userError
   } = await supabase.auth.getUser();
+
+  if (userError) {
+    logAuthRedirect('session_lookup_failed', { pathname, ...errorDetails(userError) });
+  }
 
   const withCookies = (nextResponse: NextResponse) => {
     pendingCookies.forEach(({ name, value, options }) => {
@@ -86,89 +130,112 @@ export async function middleware(request: NextRequest) {
   if (isAdminPath) {
     if (pathname === '/admin/login') {
       if (user) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', user.id)
-          .maybeSingle();
-        if (profile?.role === 'admin') return redirectTo('/admin');
+        const { role, error } = await loadRoleData(user.id);
+        if (error) {
+          logAuthRedirect('admin_login_role_lookup_failed', {
+            userId: user.id,
+            pathname,
+            ...errorDetails(error)
+          });
+        } else if (role === 'admin') {
+          logAuthRedirect('admin_already_signed_in', { userId: user.id, pathname });
+          return redirectTo('/admin');
+        }
       }
       return withCookies(response);
     }
 
     if (!user) {
+      logAuthRedirect('admin_missing_session', { pathname });
       return redirectTo('/admin/login', pathname + request.nextUrl.search);
     }
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .maybeSingle();
+    const { role, error } = await loadRoleData(user.id);
+    if (error || role === null) {
+      logAuthRedirect('admin_role_lookup_failed', {
+        userId: user.id,
+        pathname,
+        ...(error ? errorDetails(error) : { message: 'No profile row found', code: null, details: null })
+      });
+      return redirectTo('/admin/login', pathname + request.nextUrl.search);
+    }
 
-    if (profile?.role !== 'admin') return redirectTo('/');
+    if (role !== 'admin') {
+      logAuthRedirect('admin_role_not_admin', { userId: user.id, pathname, role });
+      return redirectTo('/unauthorized');
+    }
+
     return withCookies(response);
   }
 
   if (responderPublicPages.has(pathname)) {
     if (user) {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .maybeSingle();
-      const { data: responder } = await supabase
-        .from('responders')
-        .select('approval_status')
-        .eq('profile_id', user.id)
-        .maybeSingle();
-
-      if (profile?.role === 'responder' && responder?.approval_status === 'approved') {
+      const { role, approvalStatus, error } = await loadRoleData(user.id);
+      if (error) {
+        logAuthRedirect('responder_login_role_lookup_failed', {
+          userId: user.id,
+          pathname,
+          ...errorDetails(error)
+        });
+      } else if (role === 'responder' && approvalStatus === 'approved') {
+        logAuthRedirect('responder_already_signed_in', { userId: user.id, pathname });
         return redirectTo('/responder');
-      }
-      if (profile?.role === 'responder' && responder) {
-        return redirectTo(`/responder/${responder.approval_status}`);
+      } else if (role === 'responder' && approvalStatus) {
+        logAuthRedirect('responder_pending_redirect', { userId: user.id, pathname, approvalStatus });
+        return redirectTo(`/responder/${approvalStatus}`);
       }
     }
     return withCookies(response);
   }
 
   if (!user) {
+    logAuthRedirect('responder_missing_session', { pathname });
     return redirectTo('/responder/login', pathname + request.nextUrl.search);
   }
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .maybeSingle();
+  const { role, approvalStatus, error } = await loadRoleData(user.id);
+  if (error || role === null) {
+    logAuthRedirect('responder_role_lookup_failed', {
+      userId: user.id,
+      pathname,
+      ...(error ? errorDetails(error) : { message: 'No profile row found', code: null, details: null })
+    });
+    return redirectTo('/responder/login', pathname + request.nextUrl.search);
+  }
 
-  const { data: responder } = await supabase
-    .from('responders')
-    .select('approval_status')
-    .eq('profile_id', user.id)
-    .maybeSingle();
+  if (role !== 'responder') {
+    logAuthRedirect('responder_role_not_responder', { userId: user.id, pathname, role });
+    return redirectTo('/unauthorized');
+  }
 
-  const role = profile?.role ?? 'customer';
-  const approval = responder?.approval_status ?? 'pending';
-
-  if (role !== 'responder') return redirectTo('/');
+  const approval = approvalStatus ?? 'pending';
 
   if (responderProfilePages.has(pathname)) return withCookies(response);
 
   if (responderStatusPages.has(pathname)) {
-    if (approval === 'approved') return redirectTo('/responder');
-    if (pathname !== `/responder/${approval}`) return redirectTo(`/responder/${approval}`);
+    if (approval === 'approved') {
+      logAuthRedirect('responder_approved_on_status_page', { userId: user.id, pathname });
+      return redirectTo('/responder');
+    }
+    if (pathname !== `/responder/${approval}`) {
+      logAuthRedirect('responder_wrong_status_page', { userId: user.id, pathname, approval });
+      return redirectTo(`/responder/${approval}`);
+    }
     return withCookies(response);
   }
 
-  if (approval !== 'approved') return redirectTo(`/responder/${approval}`);
+  if (approval !== 'approved') {
+    logAuthRedirect('responder_not_approved', { userId: user.id, pathname, approval });
+    return redirectTo(`/responder/${approval}`);
+  }
 
   return withCookies(response);
 }
 
 export const config = {
   matcher: [
+    '/admin/:path*',
+    '/responder/:path*',
     '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)'
   ]
 };

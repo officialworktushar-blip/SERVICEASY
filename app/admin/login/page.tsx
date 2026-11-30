@@ -11,6 +11,7 @@ export default async function AdminLoginPage({
   searchParams: { next?: string };
 }) {
   const context = await getCurrentUser();
+  if (context?.profile.role === 'admin') redirect('/admin');
   if (context) redirect(getRoleRedirect(context));
 
   const next = typeof searchParams.next === 'string' ? searchParams.next : undefined;

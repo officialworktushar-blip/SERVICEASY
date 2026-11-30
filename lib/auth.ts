@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import type {
   ApprovalStatus,
@@ -31,39 +32,91 @@ export type AuthContext = {
   responder: AuthResponder | null;
 };
 
+type AuthErrorLike = {
+  message?: unknown;
+  code?: unknown;
+  details?: unknown;
+} | null;
+
+function errorMessage(error: unknown) {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
+    return error.message;
+  }
+  return String(error);
+}
+
+function logAuthFailure(
+  step: string,
+  userId: string | null,
+  error: unknown,
+  context: Record<string, unknown> = {}
+) {
+  const errorLike = (error && typeof error === 'object' ? error : null) as AuthErrorLike;
+  console.error('[auth] failure', {
+    step,
+    userId,
+    ...context,
+    message: errorMessage(error),
+    code: errorLike?.code ?? null,
+    details: errorLike?.details ?? null
+  });
+}
+
+export function logAuthRedirect(reason: string, details: Record<string, unknown> = {}) {
+  console.error('[auth] redirect', { reason, ...details });
+}
+
 export async function getCurrentUser(): Promise<AuthContext | null> {
   const supabase = createClient();
   const {
-    data: { user }
+    data: { user },
+    error: userError
   } = await supabase.auth.getUser();
 
+  if (userError) logAuthFailure('auth.getUser', null, userError);
   if (!user) return null;
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('id, role, full_name, phone')
-    .eq('id', user.id)
-    .maybeSingle();
+  try {
+    const admin = createAdminClient();
+    const { data: profile, error: profileError } = await admin
+      .from('profiles')
+      .select('id, role, full_name, phone')
+      .eq('id', user.id)
+      .maybeSingle();
 
-  if (!profile) return null;
+    if (profileError) {
+      logAuthFailure('profiles.select', user.id, profileError);
+      return null;
+    }
+    if (!profile) {
+      logAuthFailure('profiles.select', user.id, new Error('No profile row found for authenticated user'));
+      return null;
+    }
 
-  const { data: responder } = await supabase
-    .from('responders')
-    .select('id, approval_status, status')
-    .eq('profile_id', user.id)
-    .maybeSingle();
+    const { data: responder, error: responderError } = await admin
+      .from('responders')
+      .select('id, approval_status, status')
+      .eq('profile_id', user.id)
+      .maybeSingle();
 
-  return {
-    user: { id: user.id, email: user.email ?? null, phone: user.phone ?? null },
-    profile,
-    responder: responder
-      ? {
-          id: responder.id,
-          approval_status: responder.approval_status,
-          status: responder.status
-        }
-      : null
-  };
+    if (responderError) logAuthFailure('responders.select', user.id, responderError);
+
+    return {
+      user: { id: user.id, email: user.email ?? null, phone: user.phone ?? null },
+      profile,
+      responder: responder
+        ? {
+            id: responder.id,
+            approval_status: responder.approval_status,
+            status: responder.status
+          }
+        : null
+    };
+  } catch (error) {
+    logAuthFailure('admin.createClient', user.id, error);
+    return null;
+  }
 }
 
 export const getAuthContext = getCurrentUser;
@@ -106,30 +159,63 @@ export function friendlyAuthError(message: string): string {
 
 export async function requireAuthContext(): Promise<AuthContext> {
   const context = await getCurrentUser();
-  if (!context) redirect('/login');
+  if (!context) {
+    logAuthRedirect('missing_session', { expectedRole: 'any' });
+    redirect('/login');
+  }
   return context;
 }
 
 export async function requireAdmin(): Promise<AuthContext> {
   const context = await getCurrentUser();
-  if (!context) redirect('/admin/login');
-  if (context.profile.role !== 'admin') redirect('/');
+  if (!context) {
+    logAuthRedirect('missing_session_admin', { expectedRole: 'admin' });
+    redirect('/admin/login');
+  }
+  if (context.profile.role !== 'admin') {
+    logAuthRedirect('role_not_admin', {
+      userId: context.user.id,
+      role: context.profile.role,
+      expectedRole: 'admin'
+    });
+    redirect('/unauthorized');
+  }
   return context;
 }
 
 export async function requireResponder(): Promise<AuthContext> {
   const context = await getCurrentUser();
-  if (!context) redirect('/responder/login');
-  if (context.profile.role !== 'responder') redirect('/');
+  if (!context) {
+    logAuthRedirect('missing_session_responder', { expectedRole: 'responder' });
+    redirect('/responder/login');
+  }
+  if (context.profile.role !== 'responder') {
+    logAuthRedirect('role_not_responder', {
+      userId: context.user.id,
+      role: context.profile.role,
+      expectedRole: 'responder'
+    });
+    redirect('/unauthorized');
+  }
 
   const approval = context.responder?.approval_status ?? 'pending';
-  if (approval !== 'approved') redirect(`/responder/${approval}`);
+  if (approval !== 'approved') {
+    logAuthRedirect('responder_not_approved', { userId: context.user.id, approval });
+    redirect(`/responder/${approval}`);
+  }
 
   return context;
 }
 
 export async function requireRole(role: UserRole): Promise<AuthContext> {
   const context = await requireAuthContext();
-  if (context.profile.role !== role) redirect('/');
+  if (context.profile.role !== role) {
+    logAuthRedirect('role_mismatch', {
+      userId: context.user.id,
+      role: context.profile.role,
+      expectedRole: role
+    });
+    redirect('/unauthorized');
+  }
   return context;
 }
