@@ -1,12 +1,19 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
+import { z } from 'zod';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { PageHeader, StepIndicator } from '@/components/shared/state';
 import { bookingCreateSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
-import type { BookingQuoteView } from './types';
-import { emptyBookingDraft, type BookingCategory, type BookingDraft, type NearbyHospital } from './types';
+import {
+  bookingQuoteViewSchema,
+  emptyBookingDraft,
+  savedBookingDraftSchema,
+  type BookingCategory,
+  type BookingDraft,
+  type NearbyHospital
+} from './types';
 import { CallFallback } from './call-fallback';
 import { CategoryStep } from './steps/category-step';
 import { ContactStep } from './steps/contact-step';
@@ -16,6 +23,16 @@ import { PaymentStep } from './payment-step';
 import { PickupStep } from './steps/pickup-step';
 
 const storageKey = 'serviceasy-booking-draft-v1';
+const quoteResponseSchema = z.object({
+  error: z.string().optional(),
+  quote: bookingQuoteViewSchema.optional()
+});
+const bookingCreateResponseSchema = z.object({
+  error: z.string().optional(),
+  bookingId: z.string().optional(),
+  trackingToken: z.string().optional(),
+  quote: bookingQuoteViewSchema.optional()
+});
 
 function restoreDraft(): BookingDraft {
   const base = emptyBookingDraft;
@@ -23,16 +40,38 @@ function restoreDraft(): BookingDraft {
   try {
     const raw = window.sessionStorage.getItem(storageKey);
     if (!raw) return base;
-    const saved = JSON.parse(raw) as Partial<BookingDraft>;
+    const rawValue: unknown = JSON.parse(raw);
+    const parsed = savedBookingDraftSchema.safeParse(rawValue);
+    if (!parsed.success) return base;
+    const saved = parsed.data;
     const step = Number(saved.currentStep);
     return {
       ...base,
-      ...saved,
       currentStep: Number.isFinite(step) ? Math.min(5, Math.max(1, Math.round(step))) : 1,
-      pickup: { ...base.pickup, ...saved.pickup },
-      enquiry: { ...base.enquiry, ...saved.enquiry },
-      manualDestination: { ...base.manualDestination, ...saved.manualDestination },
-      contact: { ...base.contact, ...saved.contact },
+      categoryId: saved.categoryId ?? base.categoryId,
+      hospitalId: saved.hospitalId ?? base.hospitalId,
+      hospitalName: saved.hospitalName ?? base.hospitalName,
+      pickup: {
+        lat: saved.pickup?.lat ?? base.pickup.lat,
+        lng: saved.pickup?.lng ?? base.pickup.lng,
+        address: saved.pickup?.address ?? base.pickup.address
+      },
+      enquiry: {
+        name: saved.enquiry?.name ?? base.enquiry.name,
+        phone: saved.enquiry?.phone ?? base.enquiry.phone,
+        details: saved.enquiry?.details ?? base.enquiry.details
+      },
+      manualDestination: {
+        lat: saved.manualDestination?.lat ?? base.manualDestination.lat,
+        lng: saved.manualDestination?.lng ?? base.manualDestination.lng,
+        address: saved.manualDestination?.address ?? base.manualDestination.address
+      },
+      contact: {
+        customerName: saved.contact?.customerName ?? base.contact.customerName,
+        customerPhone: saved.contact?.customerPhone ?? base.contact.customerPhone,
+        relationship: saved.contact?.relationship ?? base.contact.relationship,
+        conditionNote: saved.contact?.conditionNote ?? base.contact.conditionNote
+      },
       quote: saved.quote
         ? { ...saved.quote, pickupText: saved.quote.pickupText || 'Pinned pickup location' }
         : null,
@@ -60,6 +99,7 @@ export function BookingWizard({
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [bookingPending, startBooking] = useTransition();
+  const pickupAddress = draft.pickup.address;
 
   useEffect(() => {
     const restored = restoreDraft();
@@ -97,7 +137,7 @@ export function BookingWizard({
       categoryId: draft.categoryId,
       pickupLat: draft.pickup.lat,
       pickupLng: draft.pickup.lng,
-      pickupText: draft.pickup.address,
+      pickupText: pickupAddress,
       hospitalId: draft.hospitalId,
       destinationLat: draft.hospitalId ? null : draft.manualDestination.lat,
       destinationLng: draft.hospitalId ? null : draft.manualDestination.lng,
@@ -110,13 +150,14 @@ export function BookingWizard({
       body: JSON.stringify(body)
     })
       .then(async (response) => {
-        const result = (await response.json()) as { error?: string; quote?: BookingQuoteView };
+        const payload: unknown = await response.json();
+        const result = quoteResponseSchema.safeParse(payload);
         if (!active) return;
-        if (!response.ok || !result.quote) {
-          setQuoteError(result.error || 'Could not calculate the fare.');
+        if (!response.ok || !result.success || !result.data.quote) {
+          setQuoteError(result.success ? result.data.error || 'Could not calculate the fare.' : 'Could not calculate the fare.');
           return;
         }
-        setDraft((current) => ({ ...current, quote: result.quote ?? null }));
+        setDraft((current) => ({ ...current, quote: result.data.quote ?? null }));
       })
       .catch(() => {
         if (active) setQuoteError('Fare service is unavailable. Please try again.');
@@ -138,6 +179,7 @@ export function BookingWizard({
     draft.manualDestination.lng,
     draft.pickup.lat,
     draft.pickup.lng,
+    pickupAddress,
     draft.trackingToken,
     hydrated
   ]);
@@ -181,21 +223,17 @@ export function BookingWizard({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(parsed.data)
         });
-        const result = (await response.json()) as {
-          error?: string;
-          bookingId?: string;
-          trackingToken?: string;
-          quote?: BookingQuoteView;
-        };
-        if (!response.ok || !result.bookingId || !result.trackingToken) {
-          setQuoteError(result.error || 'Could not create the booking.');
+        const payload: unknown = await response.json();
+        const result = bookingCreateResponseSchema.safeParse(payload);
+        if (!response.ok || !result.success || !result.data.bookingId || !result.data.trackingToken) {
+          setQuoteError(result.success ? result.data.error || 'Could not create the booking.' : 'Could not create the booking.');
           return;
         }
         setDraft((current) => ({
           ...current,
-          bookingId: result.bookingId ?? null,
-          trackingToken: result.trackingToken ?? null,
-          quote: result.quote ?? current.quote
+          bookingId: result.data.bookingId ?? null,
+          trackingToken: result.data.trackingToken ?? null,
+          quote: result.data.quote ?? current.quote
         }));
       } catch {
         setQuoteError('Booking service is unavailable. Please try again.');

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import {
@@ -79,7 +80,15 @@ const bookingPreviewSchema = z.object({
   estimated_fare: z.coerce.number().nonnegative()
 });
 
-function playAlert() {
+const requestResultSchema = z.object({
+  error: z.string().optional(),
+  redirectTo: z.string().optional(),
+  status: z.string().optional()
+});
+
+function playAlert(): number | null {
+  let closeTimer: number | null = null;
+
   try {
     const AudioContextClass =
       window.AudioContext ||
@@ -99,13 +108,14 @@ function playAlert() {
       oscillator.connect(gain).connect(context.destination);
       oscillator.start();
       oscillator.stop(context.currentTime + 0.85);
-      window.setTimeout(() => void context.close(), 1000);
+      closeTimer = window.setTimeout(() => void context.close().catch(() => undefined), 1000);
     }
   } catch {
     console.error('[responder] alert sound failed');
   }
 
   if ('vibrate' in navigator) navigator.vibrate([250, 120, 250, 120, 400]);
+  return closeTimer;
 }
 
 export function ResponderDashboard({
@@ -133,6 +143,16 @@ export function ResponderDashboard({
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const alertTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (alertTimerRef.current !== null) window.clearTimeout(alertTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 1000);
@@ -145,13 +165,26 @@ export function ResponderDashboard({
       return;
     }
 
+    let active = true;
+    let permissionStatus: PermissionStatus | null = null;
     navigator.permissions
       .query({ name: 'geolocation' as PermissionName })
       .then((result) => {
-        setPermission(result.state as GeofencePermission);
-        result.onchange = () => setPermission(result.state as GeofencePermission);
+        if (!active) return;
+        permissionStatus = result;
+        setPermission(result.state);
+        result.onchange = () => {
+          if (active) setPermission(result.state);
+        };
       })
-      .catch(() => setPermission('unsupported'));
+      .catch(() => {
+        if (active) setPermission('unsupported');
+      });
+
+    return () => {
+      active = false;
+      if (permissionStatus) permissionStatus.onchange = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -163,6 +196,7 @@ export function ResponderDashboard({
   useEffect(() => {
     if (status !== 'available') return;
 
+    let active = true;
     const channel = supabase
       .channel(`responder-requests-${responderId}`)
       .on(
@@ -177,29 +211,35 @@ export function ResponderDashboard({
           const row = incomingRowSchema.safeParse(payload.new);
           if (!row.success || row.data.status !== 'sent' || !row.data.expires_at) return;
 
-          const { data: booking, error } = await supabase
-            .from('bookings')
-            .select('customer_name, pickup_address, destination_text, estimated_fare')
-            .eq('id', row.data.booking_id)
-            .maybeSingle();
+          try {
+            const { data: booking, error } = await supabase
+              .from('bookings')
+              .select('customer_name, pickup_address, destination_text, estimated_fare')
+              .eq('id', row.data.booking_id)
+              .maybeSingle();
 
-          if (error || !booking) return;
+            if (!active) return;
+            if (error || !booking) return;
 
-          const preview = bookingPreviewSchema.safeParse(booking);
-          if (!preview.success) return;
+            const preview = bookingPreviewSchema.safeParse(booking);
+            if (!preview.success) return;
 
-          setIncoming({
-            id: row.data.id,
-            bookingId: row.data.booking_id,
-            customerName: preview.data.customer_name,
-            pickupAddress: preview.data.pickup_address,
-            destinationText: preview.data.destination_text,
-            distanceKm: row.data.distance_km,
-            estimatedFare: preview.data.estimated_fare,
-            sentAt: row.data.sent_at,
-            expiresAt: row.data.expires_at
-          });
-          playAlert();
+            setIncoming({
+              id: row.data.id,
+              bookingId: row.data.booking_id,
+              customerName: preview.data.customer_name,
+              pickupAddress: preview.data.pickup_address,
+              destinationText: preview.data.destination_text,
+              distanceKm: row.data.distance_km,
+              estimatedFare: preview.data.estimated_fare,
+              sentAt: row.data.sent_at,
+              expiresAt: row.data.expires_at
+            });
+            if (alertTimerRef.current !== null) window.clearTimeout(alertTimerRef.current);
+            alertTimerRef.current = playAlert();
+          } catch {
+            return;
+          }
         }
       )
       .on(
@@ -228,6 +268,7 @@ export function ResponderDashboard({
       .subscribe();
 
     return () => {
+      active = false;
       void supabase.removeChannel(channel);
     };
   }, [responderId, status, supabase]);
@@ -263,19 +304,25 @@ export function ResponderDashboard({
 
     const next: ResponderStatus = status === 'available' ? 'offline' : 'available';
     setBusy(true);
-    const { error } = await supabase
-      .from('responders')
-      .update({ status: next, last_seen_at: new Date().toISOString() })
-      .eq('id', responderId);
+    try {
+      const { error } = await supabase
+        .from('responders')
+        .update({ status: next, last_seen_at: new Date().toISOString() })
+        .eq('id', responderId);
+      if (!mountedRef.current) return;
 
-    if (error) {
-      setNotice('Could not update your availability. Please try again.');
-    } else {
-      setStatus(next);
-      setNotice(null);
-      router.refresh();
+      if (error) {
+        setNotice('Could not update your availability. Please try again.');
+      } else {
+        setStatus(next);
+        setNotice(null);
+        router.refresh();
+      }
+    } catch {
+      if (mountedRef.current) setNotice('Could not update your availability. Please try again.');
+    } finally {
+      if (mountedRef.current) setBusy(false);
     }
-    setBusy(false);
   }, [activeTrip, responderId, router, status, supabase]);
 
   const respond = useCallback(
@@ -283,31 +330,34 @@ export function ResponderDashboard({
       if (!incoming) return;
 
       setBusy(true);
-      const response = await fetch(`/api/responder/requests/${incoming.id}/${action}`, {
-        method: 'POST'
-      });
-      const data = (await response.json().catch(() => ({}))) as {
-        error?: string;
-        redirectTo?: string;
-        status?: string;
-      };
+      try {
+        const response = await fetch(`/api/responder/requests/${incoming.id}/${action}`, {
+          method: 'POST'
+        });
+        const raw: unknown = await response.json().catch(() => ({}));
+        const parsed = requestResultSchema.safeParse(raw);
+        const result: z.infer<typeof requestResultSchema> = parsed.success ? parsed.data : {};
+        if (!mountedRef.current) return;
 
-      if (!response.ok) {
-        const requestTaken =
-          data.status === 'accepted' ||
-          data.status === 'cancelled' ||
-          data.status === 'already_taken';
-        if (requestTaken) setIncoming(null);
-        setNotice(data.error || 'Could not update this request.');
-        setBusy(false);
-        return;
-      }
+        if (!response.ok) {
+          const requestTaken =
+            result.status === 'accepted' ||
+            result.status === 'cancelled' ||
+            result.status === 'already_taken';
+          if (requestTaken) setIncoming(null);
+          setNotice(result.error || 'Could not update this request.');
+          return;
+        }
 
-      setIncoming(null);
-      setBusy(false);
-      if (action === 'accept') {
-        router.push(data.redirectTo || `/responder/trip/${incoming.bookingId}`);
-        router.refresh();
+        setIncoming(null);
+        if (action === 'accept') {
+          router.push(result.redirectTo || `/responder/trip/${incoming.bookingId}`);
+          router.refresh();
+        }
+      } catch {
+        if (mountedRef.current) setNotice('Could not update this request.');
+      } finally {
+        if (mountedRef.current) setBusy(false);
       }
     },
     [incoming, router]
@@ -410,7 +460,7 @@ export function ResponderDashboard({
               </p>
             </div>
             <Button asChild variant="emergency">
-              <a href={`/responder/trip/${activeTrip.id}`}>Open trip</a>
+              <Link href={`/responder/trip/${activeTrip.id}`}>Open trip</Link>
             </Button>
           </div>
         </div>

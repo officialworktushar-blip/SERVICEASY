@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { z } from 'zod';
 import { Ambulance, Building2, Clock3, MapPin, Navigation, Phone, Search, Users } from 'lucide-react';
@@ -148,6 +148,14 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [assignBookingId, setAssignBookingId] = useState('');
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 5000);
@@ -326,38 +334,43 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
     }
 
     setBusy(true);
-    const response = await fetch(`/api/admin/bookings/${bookingId.data}/assign`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ responderId: selected.responder.id, mode: 'assign' })
-    });
-    const payload = assignResultSchema.safeParse(await response.json().catch(() => ({})));
+    try {
+      const response = await fetch(`/api/admin/bookings/${bookingId.data}/assign`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ responderId: selected.responder.id, mode: 'assign' })
+      });
+      const payload = assignResultSchema.safeParse(await response.json().catch(() => ({})));
+      if (!mountedRef.current) return;
 
-    if (!response.ok || !payload.success || payload.data.ok !== true) {
-      setNotice(
-        payload.success
-          ? `Assignment failed: ${payload.data.error || payload.data.status || 'Unknown error'}`
-          : 'Assignment failed.'
+      if (!response.ok || !payload.success || payload.data.ok !== true) {
+        setNotice(
+          payload.success
+            ? `Assignment failed: ${payload.data.error || payload.data.status || 'Unknown error'}`
+            : 'Assignment failed.'
+        );
+        return;
+      }
+
+      setBookings((current) =>
+        current.map((booking) =>
+          booking.id === bookingId.data
+            ? { ...booking, status: 'accepted', assigned_responder_id: selected.responder.id }
+            : booking
+        )
       );
-      setBusy(false);
-      return;
+      setStatuses((current) => ({ ...current, [selected.responder.id]: 'busy' }));
+      setAssignBookingId('');
+      setNotice(
+        payload.data.auditWarning
+          ? 'Responder assigned, but audit logging failed; ask an administrator to review this action.'
+          : 'Responder assigned to booking.'
+      );
+    } catch {
+      if (mountedRef.current) setNotice('Assignment failed.');
+    } finally {
+      if (mountedRef.current) setBusy(false);
     }
-
-    setBookings((current) =>
-      current.map((booking) =>
-        booking.id === bookingId.data
-          ? { ...booking, status: 'accepted', assigned_responder_id: selected.responder.id }
-          : booking
-      )
-    );
-    setStatuses((current) => ({ ...current, [selected.responder.id]: 'busy' }));
-    setAssignBookingId('');
-    setNotice(
-      payload.data.auditWarning
-        ? 'Responder assigned, but audit logging failed; ask an administrator to review this action.'
-        : 'Responder assigned to booking.'
-    );
-    setBusy(false);
   };
 
   const handleMarkerClick = (id: string) => {

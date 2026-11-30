@@ -45,15 +45,19 @@ export function SettingsForm({ settings, updatedAt }: { settings: AppSettings; u
     Object.entries(parsed.data).forEach(([key, value]) => data.set(key, String(value)));
 
     startTransition(async () => {
-      const result = await saveSettingsAction(data);
-      if (!result.ok) {
-        setError(result.error || 'Could not save settings.');
-        setFieldErrors(result.fieldErrors || {});
-        return;
+      try {
+        const result = await saveSettingsAction(data);
+        if (!result.ok) {
+          setError(result.error || 'Could not save settings.');
+          setFieldErrors(result.fieldErrors || {});
+          return;
+        }
+        if (result.auditWarning && result.message) setError(result.message);
+        else setSuccess(result.message || 'Settings saved.');
+        router.refresh();
+      } catch {
+        setError('Could not save settings. Please try again.');
       }
-      if (result.auditWarning && result.message) setError(result.message);
-      else setSuccess(result.message || 'Settings saved.');
-      router.refresh();
     });
   }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { z } from 'zod';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -10,6 +11,12 @@ import { Label } from '@/components/ui/label';
 import { loginSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
 
 type Mode = 'admin' | 'responder' | 'customer';
+
+const loginResponseSchema = z.object({
+  error: z.string().optional(),
+  fieldErrors: z.record(z.string()).optional(),
+  redirectTo: z.string().optional()
+});
 
 export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
   const router = useRouter();
@@ -46,7 +53,9 @@ export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(parsed.data)
       });
-      const data = await response.json().catch(() => ({}));
+      const payload: unknown = await response.json().catch(() => ({}));
+      const responseParsed = loginResponseSchema.safeParse(payload);
+      const data: z.infer<typeof loginResponseSchema> = responseParsed.success ? responseParsed.data : {};
 
       if (!response.ok) {
         setError(data.error || 'Unable to sign in. Please try again.');

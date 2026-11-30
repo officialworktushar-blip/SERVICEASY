@@ -195,17 +195,21 @@ export function AmbulancesManager({
     data.set('isActive', form.isActive ? 'on' : 'off');
 
     startTransition(async () => {
-      const result = form.id ? await updateAmbulanceAction(data) : await createAmbulanceAction(data);
-      if (!result.ok) {
-        setError(result.error || 'Could not save the ambulance.');
-        setFieldErrors(result.fieldErrors || {});
-        return;
+      try {
+        const result = form.id ? await updateAmbulanceAction(data) : await createAmbulanceAction(data);
+        if (!result.ok) {
+          setError(result.error || 'Could not save the ambulance.');
+          setFieldErrors(result.fieldErrors || {});
+          return;
+        }
+        setDialogOpen(false);
+        setForm(emptyForm);
+        setLocation(emptyLocation);
+        if (result.auditWarning && result.message) setError(result.message);
+        router.refresh();
+      } catch {
+        setError('Could not save the ambulance. Please try again.');
       }
-      setDialogOpen(false);
-      setForm(emptyForm);
-      setLocation(emptyLocation);
-      if (result.auditWarning && result.message) setError(result.message);
-      router.refresh();
     });
   }
 
@@ -214,11 +218,15 @@ export function AmbulancesManager({
     data.set('id', ambulance.id);
     data.set('isActive', String(!ambulance.is_active));
     startTransition(async () => {
-      const result = await toggleAmbulanceAction(data);
-      if (!result.ok) setError(result.error || 'Could not update the ambulance.');
-      else {
-        if (result.auditWarning && result.message) setError(result.message);
-        router.refresh();
+      try {
+        const result = await toggleAmbulanceAction(data);
+        if (!result.ok) setError(result.error || 'Could not update the ambulance.');
+        else {
+          if (result.auditWarning && result.message) setError(result.message);
+          router.refresh();
+        }
+      } catch {
+        setError('Could not update the ambulance. Please try again.');
       }
     });
   }

@@ -108,19 +108,31 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
     setLocation(data.location);
   }, [data.location]);
 
+  const bookingId = data.booking.id;
+  const responderId = data.responder?.id ?? null;
+  const responderName = data.responder?.name ?? null;
+  const responderVehicle = data.responder?.vehicle_number ?? null;
+  const pickupLat = data.booking.pickup_lat;
+  const pickupLng = data.booking.pickup_lng;
+  const destinationLat = data.booking.destination_lat ?? null;
+  const destinationLng = data.booking.destination_lng ?? null;
+  const pickupAddress = data.booking.pickup_address;
+  const destinationText = data.booking.destination_text;
+  const hospitalName = data.hospitalName;
+
   useEffect(() => {
-    if (!data.responder) return;
+    if (!responderId) return;
 
     const supabase = createClient();
     const channel = supabase
-      .channel(`admin-booking-location-${data.booking.id}`)
+      .channel(`admin-booking-location-${bookingId}`)
       .on(
         'postgres_changes',
         {
           event: '*',
           schema: 'public',
           table: 'responder_locations',
-          filter: `responder_id=eq.${data.responder.id}`
+          filter: `responder_id=eq.${responderId}`
         },
         (payload) => {
           const parsed = locationSchema.safeParse(payload.new);
@@ -140,18 +152,31 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [data.booking.id, data.responder]);
+  }, [bookingId, responderId]);
 
-  const pickup = { lat: data.booking.pickup_lat, lng: data.booking.pickup_lng };
-  const destination: LatLng | null =
-    data.booking.destination_lat !== null &&
-    data.booking.destination_lng !== null &&
-    Number.isFinite(data.booking.destination_lat) &&
-    Number.isFinite(data.booking.destination_lng)
-      ? { lat: data.booking.destination_lat, lng: data.booking.destination_lng }
-      : null;
-  const ambulance = location ? { lat: location.lat, lng: location.lng } : null;
+  const pickup = useMemo<LatLng>(() => ({ lat: pickupLat, lng: pickupLng }), [pickupLat, pickupLng]);
+  const destination = useMemo<LatLng | null>(
+    () =>
+      destinationLat !== null &&
+      destinationLng !== null &&
+      Number.isFinite(destinationLat) &&
+      Number.isFinite(destinationLng)
+        ? { lat: destinationLat, lng: destinationLng }
+        : null,
+    [destinationLat, destinationLng]
+  );
+  const locationLat = location?.lat ?? null;
+  const locationLng = location?.lng ?? null;
+  const locationHeading = location?.heading ?? null;
+  const ambulance = useMemo<LatLng | null>(
+    () => (locationLat !== null && locationLng !== null ? { lat: locationLat, lng: locationLng } : null),
+    [locationLat, locationLng]
+  );
   const stale = location ? now - Date.parse(location.updated_at) > 30000 : true;
+  const fitTo = useMemo<LatLng[]>(
+    () => [pickup, ...(destination ? [destination] : []), ...(ambulance ? [ambulance] : [])],
+    [ambulance, destination, pickup]
+  );
 
   const markers = useMemo<MapMarker[]>(() => {
     const values: MapMarker[] = [
@@ -159,7 +184,7 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
         id: 'pickup',
         position: pickup,
         label: 'Pickup',
-        detail: data.booking.pickup_address,
+        detail: pickupAddress,
         variant: 'pickup'
       }
     ];
@@ -169,24 +194,24 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
         id: 'destination',
         position: destination,
         label: 'Destination',
-        detail: data.hospitalName || data.booking.destination_text || 'Hospital',
+        detail: hospitalName || destinationText || 'Hospital',
         variant: 'hospital'
       });
     }
 
-    if (ambulance && data.responder) {
+    if (ambulance && responderId) {
       values.push({
         id: 'ambulance',
         position: ambulance,
-        label: data.responder.name || 'Responder',
-        detail: `${data.responder.vehicle_number} · ${stale ? 'Stale' : 'Live'}`,
+        label: responderName || 'Responder',
+        detail: `${responderVehicle || 'Vehicle'} · ${stale ? 'Stale' : 'Live'}`,
         variant: stale ? 'offline' : 'busy',
-        heading: location?.heading ?? null
+        heading: locationHeading
       });
     }
 
     return values;
-  }, [ambulance, data.booking.destination_text, data.booking.pickup_address, data.hospitalName, data.responder, destination, location, pickup, stale]);
+  }, [ambulance, destination, hospitalName, locationHeading, pickup, pickupAddress, destinationText, responderId, responderName, responderVehicle, stale]);
 
   const polylines = useMemo<MapPolyline[]>(() => {
     const points: LatLng[] = [];
@@ -267,7 +292,7 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
               center={ambulance || pickup}
               markers={markers}
               polylines={polylines}
-              fitTo={[pickup, ...(destination ? [destination] : []), ...(ambulance ? [ambulance] : [])]}
+              fitTo={fitTo}
               className="h-full rounded-none border-0"
             />
           </div>

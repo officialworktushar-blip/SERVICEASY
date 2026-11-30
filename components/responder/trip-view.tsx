@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { z } from 'zod';
 import { Check, ExternalLink, MapPin, Navigation, Phone } from 'lucide-react';
 import { StatusBadge } from '@/components/shared/state';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -48,22 +49,46 @@ const nextStatus: Partial<Record<BookingStatus, { status: string; label: string 
   picked_up: { status: 'completed', label: 'Complete trip' }
 };
 
+const tripStatusResultSchema = z.object({
+  error: z.string().optional(),
+  status: z.enum([
+    'pending_payment',
+    'searching',
+    'accepted',
+    'on_the_way',
+    'arrived',
+    'picked_up',
+    'completed',
+    'cancelled',
+    'no_ambulance_found'
+  ]).optional()
+});
+
 export function TripView({ trip }: { trip: ResponderTrip }) {
   const router = useRouter();
   const [status, setStatus] = useState<BookingStatus>(trip.status);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const stageIndex = stages.findIndex((stage) => stage.key === status);
   const pickup = { lat: trip.pickupLat, lng: trip.pickupLng };
-  const hasDestination =
-    trip.destinationLat !== null &&
-    trip.destinationLng !== null &&
-    Number.isFinite(trip.destinationLat) &&
-    Number.isFinite(trip.destinationLng);
-  const destination = hasDestination
-    ? { lat: trip.destinationLat as number, lng: trip.destinationLng as number }
-    : null;
+  const destinationLat = trip.destinationLat ?? null;
+  const destinationLng = trip.destinationLng ?? null;
+  const destination =
+    destinationLat !== null &&
+    destinationLng !== null &&
+    Number.isFinite(destinationLat) &&
+    Number.isFinite(destinationLng)
+      ? { lat: destinationLat, lng: destinationLng }
+      : null;
 
   const directionsUrl = destination
     ? `https://www.google.com/maps/dir/?api=1&origin=${pickup.lat},${pickup.lng}&destination=${destination.lat},${destination.lng}`
@@ -72,25 +97,28 @@ export function TripView({ trip }: { trip: ResponderTrip }) {
   async function updateTrip(newStatus: string) {
     setBusy(true);
     setError(null);
-    const response = await fetch(`/api/responder/trips/${trip.id}/status`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: newStatus })
-    });
-    const data = (await response.json().catch(() => ({}))) as {
-      error?: string;
-      status?: BookingStatus;
-    };
+    try {
+      const response = await fetch(`/api/responder/trips/${trip.id}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus })
+      });
+      const raw: unknown = await response.json().catch(() => ({}));
+      const parsed = tripStatusResultSchema.safeParse(raw);
+      if (!mountedRef.current) return;
 
-    if (!response.ok || !data.status) {
-      setError(data.error || 'Could not update the trip.');
-      setBusy(false);
-      return;
+      if (!response.ok || !parsed.success || !parsed.data.status) {
+        setError(parsed.success ? parsed.data.error || 'Could not update the trip.' : 'Could not update the trip.');
+        return;
+      }
+
+      setStatus(parsed.data.status);
+      router.refresh();
+    } catch {
+      if (mountedRef.current) setError('Could not update the trip.');
+    } finally {
+      if (mountedRef.current) setBusy(false);
     }
-
-    setStatus(data.status);
-    setBusy(false);
-    router.refresh();
   }
 
   const timeline = [

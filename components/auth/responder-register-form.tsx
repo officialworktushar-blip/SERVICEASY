@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { z } from 'zod';
 import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -21,6 +22,13 @@ import {
 } from '@/lib/validation';
 
 type Category = { id: string; name: string };
+
+const registerResponseSchema = z.object({
+  error: z.string().optional(),
+  fieldErrors: z.record(z.string()).optional(),
+  emailConfirmationRequired: z.boolean().optional(),
+  redirectTo: z.string().optional()
+});
 
 export function ResponderRegisterForm({ categories }: { categories: Category[] }) {
   const router = useRouter();
@@ -61,7 +69,9 @@ export function ResponderRegisterForm({ categories }: { categories: Category[] }
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(parsed.data)
       });
-      const data = await response.json().catch(() => ({}));
+      const payload: unknown = await response.json().catch(() => ({}));
+      const responseParsed = registerResponseSchema.safeParse(payload);
+      const data: z.infer<typeof registerResponseSchema> = responseParsed.success ? responseParsed.data : {};
 
       if (!response.ok) {
         setError(data.error || 'Unable to complete registration. Please try again.');

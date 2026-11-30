@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 
@@ -16,12 +17,13 @@ export function BrandLogo({
 }) {
   return (
     <Link href={href} className={cn('flex items-center gap-2.5', className)} aria-label="SERVICEASY home">
-      <img
+      <Image
         src="/icon.svg"
         alt=""
         aria-hidden="true"
         width={44}
         height={44}
+        unoptimized
         className={cn('h-11 w-11 object-contain', imageClassName)}
       />
       {showText && (

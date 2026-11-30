@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { CreditCard, Loader2, ShieldCheck } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -27,6 +27,8 @@ const checkoutResponseSchema = z.object({
   razorpay_order_id: z.string().min(1),
   razorpay_signature: z.string().min(1)
 });
+
+const paymentErrorSchema = z.object({ error: z.string().optional() });
 
 const scriptId = 'razorpay-checkout-script';
 
@@ -71,7 +73,15 @@ export function PaymentStep({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const settledRef = useRef(false);
+  const mountedRef = useRef(true);
   const amountValid = Number.isFinite(amountInr) && amountInr > 0;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function createOrder() {
     const response = await fetch('/api/payments/create-order', {
@@ -79,10 +89,13 @@ export function PaymentStep({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ trackingToken })
     });
-    const result = (await response.json()) as { error?: string };
-    if (!response.ok) throw new Error(result.error || 'Could not start the payment.');
+    const payload: unknown = await response.json();
+    const result = paymentErrorSchema.safeParse(payload);
+    if (!response.ok) {
+      throw new Error(result.success ? result.data.error || 'Could not start the payment.' : 'Could not start the payment.');
+    }
 
-    const parsed = createOrderResponseSchema.safeParse(result);
+    const parsed = createOrderResponseSchema.safeParse(payload);
     if (!parsed.success) throw new Error('Payment service returned an invalid order.');
     return parsed.data;
   }
@@ -119,7 +132,9 @@ export function PaymentStep({
 
     try {
       const order = await createOrder();
+      if (!mountedRef.current) return;
       const loaded = await loadCheckoutScript();
+      if (!mountedRef.current) return;
       const Checkout = getCheckoutConstructor();
       if (!loaded || !Checkout) throw new Error('Payment checkout could not be loaded. Please try again.');
 
@@ -143,13 +158,13 @@ export function PaymentStep({
           escape: true,
           backdropclose: false,
           ondismiss: () => {
-            if (settledRef.current) return;
+            if (settledRef.current || !mountedRef.current) return;
             settledRef.current = true;
             router.push(failureHref);
           }
         },
         handler: async (response: unknown) => {
-          if (settledRef.current) return;
+          if (settledRef.current || !mountedRef.current) return;
           settledRef.current = true;
 
           const checkout = checkoutResponseSchema.safeParse(response);
@@ -163,6 +178,7 @@ export function PaymentStep({
             checkout.data.razorpay_payment_id,
             checkout.data.razorpay_signature
           );
+          if (!mountedRef.current) return;
 
           if (outcome === 'invalid') {
             router.push(failureHref);
@@ -175,6 +191,7 @@ export function PaymentStep({
         }
       }).open();
     } catch (caught) {
+      if (!mountedRef.current) return;
       settledRef.current = true;
       setLoading(false);
       setError(caught instanceof Error ? caught.message : 'Payment could not be started. Please try again.');

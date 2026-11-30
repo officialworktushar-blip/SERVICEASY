@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Crosshair, Loader2, MapPin, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,6 +36,14 @@ export function LocationPicker({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [latText, setLatText] = useState(value.lat === null ? '' : String(value.lat));
   const [lngText, setLngText] = useState(value.lng === null ? '' : String(value.lng));
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     setLatText(value.lat === null ? '' : String(value.lat));
@@ -53,23 +61,27 @@ export function LocationPicker({
       return;
     }
 
+    let active = true;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
+      if (!active) return;
       setSearching(true);
       setSearchError(null);
       try {
         const places = await getMapProvider().search(trimmed, controller.signal);
+        if (!active) return;
         setResults(places);
       } catch (error) {
-        if ((error as Error).name !== 'AbortError') {
+        if (active && (error as Error).name !== 'AbortError') {
           setSearchError('Address search is unavailable. Enter coordinates manually.');
         }
       } finally {
-        setSearching(false);
+        if (active) setSearching(false);
       }
     }, 350);
 
     return () => {
+      active = false;
       window.clearTimeout(timer);
       controller.abort();
     };
@@ -99,7 +111,7 @@ export function LocationPicker({
       void getMapProvider()
         .reverse({ lat, lng })
         .then((place) => {
-          if (place) onChange({ lat, lng, address: place.address });
+          if (place && mountedRef.current) onChange({ lat, lng, address: place.address });
         })
         .catch(() => undefined);
     }
@@ -120,10 +132,12 @@ export function LocationPicker({
     setSearchError(null);
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (!mountedRef.current) return;
         setLocating(false);
         applyPosition(position.coords.latitude, position.coords.longitude);
       },
       () => {
+        if (!mountedRef.current) return;
         setLocating(false);
         setSearchError('Could not get your location. Check browser permissions.');
       },

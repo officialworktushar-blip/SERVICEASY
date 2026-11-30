@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getCurrentUser } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { Json } from '@/lib/supabase/types';
+import type { Database, Json } from '@/lib/supabase/types';
 
 type LogAdminActionInput = {
   action: string;
@@ -9,7 +9,7 @@ type LogAdminActionInput = {
   entityId?: string | null;
   changes?: Json;
   adminId?: string | null;
-  client?: SupabaseClient<any, any, any>;
+  client?: SupabaseClient<Database>;
   skipSessionLookup?: boolean;
 };
 

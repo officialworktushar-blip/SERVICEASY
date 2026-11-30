@@ -163,16 +163,20 @@ export function CategoriesManager({ categories }: { categories: AmbulanceCategor
 
     const data = buildFormData();
     startTransition(async () => {
-      const result = form.id ? await updateCategoryAction(data) : await createCategoryAction(data);
-      if (!result.ok) {
-        setError(result.error || 'Could not save the category.');
-        setFieldErrors(result.fieldErrors || {});
-        return;
+      try {
+        const result = form.id ? await updateCategoryAction(data) : await createCategoryAction(data);
+        if (!result.ok) {
+          setError(result.error || 'Could not save the category.');
+          setFieldErrors(result.fieldErrors || {});
+          return;
+        }
+        setDialogOpen(false);
+        setForm(emptyForm);
+        if (result.auditWarning && result.message) setError(result.message);
+        router.refresh();
+      } catch {
+        setError('Could not save the category. Please try again.');
       }
-      setDialogOpen(false);
-      setForm(emptyForm);
-      if (result.auditWarning && result.message) setError(result.message);
-      router.refresh();
     });
   }
 
@@ -180,11 +184,15 @@ export function CategoriesManager({ categories }: { categories: AmbulanceCategor
     const data = new FormData();
     data.set('orderedIds', JSON.stringify(list.map((item) => item.id)));
     startTransition(async () => {
-      const result = await reorderCategoriesAction(data);
-      if (!result.ok) setError(result.error || 'Could not save the order.');
-      else {
-        if (result.auditWarning && result.message) setError(result.message);
-        router.refresh();
+      try {
+        const result = await reorderCategoriesAction(data);
+        if (!result.ok) setError(result.error || 'Could not save the order.');
+        else {
+          if (result.auditWarning && result.message) setError(result.message);
+          router.refresh();
+        }
+      } catch {
+        setError('Could not save the order. Please try again.');
       }
     });
   }
@@ -216,15 +224,20 @@ export function CategoriesManager({ categories }: { categories: AmbulanceCategor
     const data = new FormData();
     data.set('id', deleteId);
     startTransition(async () => {
-      const result = await deleteCategoryAction(data);
-      if (!result.ok) {
-        setError(result.error || 'Could not delete the category.');
+      try {
+        const result = await deleteCategoryAction(data);
+        if (!result.ok) {
+          setError(result.error || 'Could not delete the category.');
+          setDeleteId(null);
+          return;
+        }
         setDeleteId(null);
-        return;
+        if (result.auditWarning && result.message) setError(result.message);
+        router.refresh();
+      } catch {
+        setError('Could not delete the category. Please try again.');
+        setDeleteId(null);
       }
-      setDeleteId(null);
-      if (result.auditWarning && result.message) setError(result.message);
-      router.refresh();
     });
   }
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useTransition, type ChangeEvent, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Papa from 'papaparse';
 import {
@@ -131,6 +131,14 @@ export function HospitalsManager({ hospitals }: { hospitals: Hospital[] }) {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [pending, startTransition] = useTransition();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const filtered = hospitals.filter((hospital) => {
     const query = search.trim().toLowerCase();
@@ -212,17 +220,21 @@ export function HospitalsManager({ hospitals }: { hospitals: Hospital[] }) {
     data.set('isActive', form.isActive ? 'on' : 'off');
 
     startTransition(async () => {
-      const result = form.id ? await updateHospitalAction(data) : await createHospitalAction(data);
-      if (!result.ok) {
-        setError(result.error || 'Could not save the hospital.');
-        setFieldErrors(result.fieldErrors || {});
-        return;
+      try {
+        const result = form.id ? await updateHospitalAction(data) : await createHospitalAction(data);
+        if (!result.ok) {
+          setError(result.error || 'Could not save the hospital.');
+          setFieldErrors(result.fieldErrors || {});
+          return;
+        }
+        setEditorOpen(false);
+        setForm(emptyForm);
+        setLocation(emptyLocation);
+        if (result.auditWarning && result.message) setError(result.message);
+        router.refresh();
+      } catch {
+        setError('Could not save the hospital. Please try again.');
       }
-      setEditorOpen(false);
-      setForm(emptyForm);
-      setLocation(emptyLocation);
-      if (result.auditWarning && result.message) setError(result.message);
-      router.refresh();
     });
   }
 
@@ -231,11 +243,15 @@ export function HospitalsManager({ hospitals }: { hospitals: Hospital[] }) {
     data.set('id', hospital.id);
     data.set('isActive', String(!hospital.is_active));
     startTransition(async () => {
-      const result = await toggleHospitalAction(data);
-      if (!result.ok) setError(result.error || 'Could not update the hospital.');
-      else {
-        if (result.auditWarning && result.message) setError(result.message);
-        router.refresh();
+      try {
+        const result = await toggleHospitalAction(data);
+        if (!result.ok) setError(result.error || 'Could not update the hospital.');
+        else {
+          if (result.auditWarning && result.message) setError(result.message);
+          router.refresh();
+        }
+      } catch {
+        setError('Could not update the hospital. Please try again.');
       }
     });
   }
@@ -245,11 +261,15 @@ export function HospitalsManager({ hospitals }: { hospitals: Hospital[] }) {
     const data = new FormData();
     data.set('id', deleteId);
     startTransition(async () => {
-      const result = await deleteHospitalAction(data);
-      if (!result.ok) setError(result.error || 'Could not delete the hospital.');
-      else {
-        if (result.auditWarning && result.message) setError(result.message);
-        router.refresh();
+      try {
+        const result = await deleteHospitalAction(data);
+        if (!result.ok) setError(result.error || 'Could not delete the hospital.');
+        else {
+          if (result.auditWarning && result.message) setError(result.message);
+          router.refresh();
+        }
+      } catch {
+        setError('Could not delete the hospital. Please try again.');
       }
       setDeleteId(null);
     });
@@ -266,25 +286,31 @@ export function HospitalsManager({ hospitals }: { hospitals: Hospital[] }) {
       header: true,
       skipEmptyLines: true,
       complete: (results) => {
-        setCsvRows(results.data.map(normalizeCsvRow) as unknown as Record<string, unknown>[]);
+        if (mountedRef.current) setCsvRows(results.data.map(normalizeCsvRow));
       },
-      error: () => setError('Could not read that CSV file.')
+      error: () => {
+        if (mountedRef.current) setError('Could not read that CSV file.');
+      }
     });
   }
 
   function confirmImport() {
     setError(null);
     startTransition(async () => {
-      const result = await bulkImportHospitalsAction(csvRows);
-      if (!result.ok) {
-        setError(result.error || 'Could not import hospitals.');
-        return;
+      try {
+        const result = await bulkImportHospitalsAction(csvRows);
+        if (!result.ok) {
+          setError(result.error || 'Could not import hospitals.');
+          return;
+        }
+        setImportOpen(false);
+        setCsvRows([]);
+        setCsvName('');
+        if (result.auditWarning && result.message) setError(result.message);
+        router.refresh();
+      } catch {
+        setError('Could not import hospitals. Please try again.');
       }
-      setImportOpen(false);
-      setCsvRows([]);
-      setCsvName('');
-      if (result.auditWarning && result.message) setError(result.message);
-      router.refresh();
     });
   }
 

@@ -19,6 +19,15 @@ const ToastContext = React.createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = React.useState<Toast[]>([]);
+  const timers = React.useRef<number[]>([]);
+
+  React.useEffect(
+    () => () => {
+      timers.current.forEach((id) => window.clearTimeout(id));
+      timers.current = [];
+    },
+    []
+  );
 
   const dismiss = React.useCallback((id: string) => {
     setToasts((current) => current.filter((item) => item.id !== id));
@@ -28,7 +37,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     (input: Omit<Toast, 'id'>) => {
       const id = Math.random().toString(36).slice(2);
       setToasts((current) => [...current, { ...input, id }]);
-      window.setTimeout(() => dismiss(id), 5000);
+      timers.current.push(window.setTimeout(() => dismiss(id), 5000));
     },
     [dismiss]
   );

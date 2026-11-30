@@ -102,11 +102,15 @@ export function ResponderDetail({ data }: { data: ResponderDetailData }) {
     if (rejectReason) form.set('reason', rejectReason);
 
     startTransition(async () => {
-      const result = await moderateResponderAction(form);
-      if (!result.ok) setError(result.error || 'Could not update the responder.');
-      else {
-        if (result.auditWarning && result.message) setError(result.message);
-        router.refresh();
+      try {
+        const result = await moderateResponderAction(form);
+        if (!result.ok) setError(result.error || 'Could not update the responder.');
+        else {
+          if (result.auditWarning && result.message) setError(result.message);
+          router.refresh();
+        }
+      } catch {
+        setError('Could not update the responder. Please try again.');
       }
     });
   }
@@ -124,11 +128,15 @@ export function ResponderDetail({ data }: { data: ResponderDetailData }) {
     if (rejectReason) form.set('reason', rejectReason);
 
     startTransition(async () => {
-      const result = await verifyResponderDocumentAction(form);
-      if (!result.ok) setError(result.error || 'Could not update the document.');
-      else {
-        if (result.auditWarning && result.message) setError(result.message);
-        router.refresh();
+      try {
+        const result = await verifyResponderDocumentAction(form);
+        if (!result.ok) setError(result.error || 'Could not update the document.');
+        else {
+          if (result.auditWarning && result.message) setError(result.message);
+          router.refresh();
+        }
+      } catch {
+        setError('Could not update the document. Please try again.');
       }
     });
   }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, useTransition, type ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, FileText, Upload, XCircle } from 'lucide-react';
 import { saveResponderDocumentAction } from '@/app/responder/profile/actions';
@@ -66,6 +66,14 @@ export function ResponderProfileForm({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function handleFile(type: ResponderDocumentType, event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -84,40 +92,55 @@ export function ResponderProfileForm({
     }
 
     setBusyType(type);
-    const supabase = createClient();
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
-    if (!user) {
-      setError('Your session expired. Sign in again.');
-      setBusyType(null);
-      return;
+    try {
+      const supabase = createClient();
+      const {
+        data: { user }
+      } = await supabase.auth.getUser();
+      if (!mountedRef.current) return;
+      if (!user) {
+        setError('Your session expired. Sign in again.');
+        setBusyType(null);
+        return;
+      }
+
+      const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, '_');
+      const path = `${user.id}/${type}/${Date.now()}-${safeName}`;
+      const { error: uploadError } = await supabase.storage
+        .from('responder-documents')
+        .upload(path, file, { contentType: file.type, upsert: true });
+
+      if (!mountedRef.current) return;
+      if (uploadError) {
+        setError('Could not upload the file. Check the storage policy and try again.');
+        setBusyType(null);
+        return;
+      }
+
+      const data = new FormData();
+      data.set('documentType', type);
+      data.set('path', path);
+      data.set('fileName', safeName);
+
+      startTransition(async () => {
+        try {
+          const result = await saveResponderDocumentAction(data);
+          if (!mountedRef.current) return;
+          if (!result.ok) setError(result.error || 'Could not save the document record.');
+          else setSuccess(result.message || 'Document uploaded.');
+          router.refresh();
+        } catch {
+          if (mountedRef.current) setError('Could not save the document record.');
+        } finally {
+          if (mountedRef.current) setBusyType(null);
+        }
+      });
+    } catch {
+      if (mountedRef.current) {
+        setError('Could not upload the file. Please try again.');
+        setBusyType(null);
+      }
     }
-
-    const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, '_');
-    const path = `${user.id}/${type}/${Date.now()}-${safeName}`;
-    const { error: uploadError } = await supabase.storage
-      .from('responder-documents')
-      .upload(path, file, { contentType: file.type, upsert: true });
-
-    if (uploadError) {
-      setError('Could not upload the file. Check the storage policy and try again.');
-      setBusyType(null);
-      return;
-    }
-
-    const data = new FormData();
-    data.set('documentType', type);
-    data.set('path', path);
-    data.set('fileName', safeName);
-
-    startTransition(async () => {
-      const result = await saveResponderDocumentAction(data);
-      if (!result.ok) setError(result.error || 'Could not save the document record.');
-      else setSuccess(result.message || 'Document uploaded.');
-      setBusyType(null);
-      router.refresh();
-    });
   }
 
   return (

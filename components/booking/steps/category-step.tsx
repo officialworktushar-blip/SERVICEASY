@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { z } from 'zod';
 import {
   Activity,
   Ambulance,
@@ -23,6 +24,11 @@ import { cn, formatCurrency } from '@/lib/utils';
 import { enquiryCreateSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
 import type { BookingCategory, BookingEnquiry } from '../types';
 import { StepActions } from '../step-actions';
+
+const enquiryResponseSchema = z.object({
+  error: z.string().optional(),
+  fieldErrors: z.record(z.string()).optional()
+});
 
 const categoryIcons: Record<string, LucideIcon> = {
   'heart-pulse': HeartPulse,
@@ -80,7 +86,9 @@ export function CategoryStep({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(values)
         });
-        const result = (await response.json()) as { error?: string; fieldErrors?: Record<string, string> };
+        const payload: unknown = await response.json();
+        const responseParsed = enquiryResponseSchema.safeParse(payload);
+        const result: z.infer<typeof enquiryResponseSchema> = responseParsed.success ? responseParsed.data : {};
         if (!response.ok) {
           setError(result.error || 'Could not save your enquiry.');
           setFieldErrors(result.fieldErrors || {});

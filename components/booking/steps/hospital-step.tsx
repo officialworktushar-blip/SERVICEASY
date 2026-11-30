@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
 import { LocationPicker, MapView, type MapMarker, type PickedLocation } from '@/src/components/map';
-import type { NearbyHospital } from '../types';
+import { nearbyHospitalSchema, type NearbyHospital } from '../types';
 import { StepActions } from '../step-actions';
 
 const defaultCenter = { lat: 28.6139, lng: 77.209 };
@@ -53,8 +53,17 @@ export function HospitalStep({
       })
       .then(({ data, error: rpcError }) => {
         if (!active) return;
-        if (rpcError) setError('Nearby hospitals could not be loaded. You can enter an address manually.');
-        else setHospitals((data ?? []) as NearbyHospital[]);
+        const parsed = nearbyHospitalSchema.safeParse(data ?? []);
+        if (rpcError || !parsed.success) {
+          setError('Nearby hospitals could not be loaded. You can enter an address manually.');
+        } else {
+          setHospitals(parsed.data);
+        }
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setError('Nearby hospitals could not be loaded. You can enter an address manually.');
         setLoading(false);
       });
 

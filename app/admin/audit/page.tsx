@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { PageHeader } from '@/components/shared/state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -100,7 +101,7 @@ export default async function AdminAuditPage({ searchParams }: { searchParams: S
               <Input type="date" name="to" defaultValue={filters.to || ''} aria-label="To date" />
               <Button type="submit">Apply</Button>
               <Button type="button" variant="ghost" asChild>
-                <a href="/admin/audit">Clear</a>
+                <Link href="/admin/audit">Clear</Link>
               </Button>
             </div>
           </form>

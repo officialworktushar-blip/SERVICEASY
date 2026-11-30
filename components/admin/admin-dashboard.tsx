@@ -146,6 +146,8 @@ export function AdminDashboard({ data, serverNow }: { data: AdminDashboardData; 
     () => new Map(data.categories.map((row) => [row.id, row.name])),
     [data.categories]
   );
+  const categoryNamesRef = useRef(categoryNames);
+  categoryNamesRef.current = categoryNames;
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 5000);
@@ -189,7 +191,7 @@ export function AdminDashboard({ data, serverNow }: { data: AdminDashboardData; 
           const booking = parsed.data;
           const created = new Date(booking.created_at);
           const key = dayKey(created);
-          const categoryName = categoryNames.get(booking.category_id) || 'Ambulance';
+          const categoryName = categoryNamesRef.current.get(booking.category_id) || 'Ambulance';
 
           setRecent((current) => [
             {
@@ -251,7 +253,7 @@ export function AdminDashboard({ data, serverNow }: { data: AdminDashboardData; 
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [categoryNames]);
+  }, []);
 
   const kpis = [
     { label: "Today's bookings", value: String(today.bookings), icon: Activity, tone: 'text-emergency' },

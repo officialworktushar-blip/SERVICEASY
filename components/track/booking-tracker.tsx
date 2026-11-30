@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import {
@@ -157,15 +157,23 @@ function etaMinutes(distanceKm: number) {
   return Math.max(1, Math.round((distanceKm / 30) * 60));
 }
 
+const broadcastEnvelopeSchema = z.object({
+  payload: z.unknown().optional(),
+  new: z.unknown().optional(),
+  record: z.unknown().optional()
+});
+
 function extractBroadcastRecord(payload: unknown) {
-  if (!payload || typeof payload !== 'object') return null;
+  const envelope = broadcastEnvelopeSchema.safeParse(payload);
+  if (!envelope.success) return null;
 
-  const envelope = payload as { payload?: unknown; new?: unknown; record?: unknown };
   const inner =
-    envelope.payload && typeof envelope.payload === 'object' ? envelope.payload : payload;
-  const value = inner as { new?: unknown; record?: unknown };
+    envelope.data.payload && typeof envelope.data.payload === 'object'
+      ? envelope.data.payload
+      : payload;
+  const value = broadcastEnvelopeSchema.safeParse(inner);
 
-  return value.new ?? value.record ?? inner;
+  return value.success ? (value.data.new ?? value.data.record ?? inner) : inner;
 }
 
 export function BookingTracker({ booking, supportPhone }: { booking: TrackingData; supportPhone: string }) {
@@ -175,6 +183,16 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
   const [location, setLocation] = useState<LiveLocation | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const mountedRef = useRef(true);
+  const responderVehicleRef = useRef(booking.responder?.vehicle_number ?? null);
+  responderVehicleRef.current = booking.responder?.vehicle_number ?? null;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleBroadcast = useCallback((payload: unknown) => {
     const parsed = trackingBroadcastSchema.safeParse(extractBroadcastRecord(payload));
@@ -192,7 +210,7 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
       parsed.data.updated_at
     ) {
       setLocation({
-        responder_id: parsed.data.responder_id || booking.responder?.vehicle_number || 'ambulance',
+        responder_id: parsed.data.responder_id || responderVehicleRef.current || 'ambulance',
         lat: parsed.data.lat,
         lng: parsed.data.lng,
         heading: parsed.data.heading ?? null,
@@ -200,7 +218,7 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
         updated_at: parsed.data.updated_at
       });
     }
-  }, [booking.responder?.vehicle_number]);
+  }, []);
 
   useEffect(() => {
     const supabase = createClient();
@@ -209,7 +227,11 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
     void supabase
       .rpc('get_booking_live_location', { p_token: booking.tracking_token })
       .then(({ data, error }) => {
-        if (!active || error) return;
+        if (!active) return;
+        if (error) {
+          setNotice('Could not load the live location.');
+          return;
+        }
         const parsed = liveLocationSchema.safeParse(data);
         if (parsed.success) {
           setLocation({
@@ -221,6 +243,9 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
             updated_at: parsed.data.updated_at
           });
         }
+      })
+      .catch(() => {
+        if (active) setNotice('Could not load the live location.');
       });
 
     const channel = supabase
@@ -235,17 +260,39 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
     };
   }, [booking.tracking_token, handleBroadcast]);
 
-  const destination: LatLng | null =
-    booking.destination.lat !== null &&
-    booking.destination.lng !== null &&
-    Number.isFinite(booking.destination.lat) &&
-    Number.isFinite(booking.destination.lng)
-      ? { lat: booking.destination.lat, lng: booking.destination.lng }
-      : null;
+  const destinationLat = booking.destination.lat ?? null;
+  const destinationLng = booking.destination.lng ?? null;
+  const pickupLat = booking.pickup.lat;
+  const pickupLng = booking.pickup.lng;
+  const locationLat = location?.lat ?? null;
+  const locationLng = location?.lng ?? null;
+  const locationHeading = location?.heading ?? null;
+  const locationUpdatedAt = location?.updated_at ?? null;
 
-  const pickup = { lat: booking.pickup.lat, lng: booking.pickup.lng };
-  const ambulance = location ? { lat: location.lat, lng: location.lng } : null;
+  const destination = useMemo<LatLng | null>(
+    () =>
+      destinationLat !== null &&
+      destinationLng !== null &&
+      Number.isFinite(destinationLat) &&
+      Number.isFinite(destinationLng)
+        ? { lat: destinationLat, lng: destinationLng }
+        : null,
+    [destinationLat, destinationLng]
+  );
+  const pickup = useMemo<LatLng>(() => ({ lat: pickupLat, lng: pickupLng }), [pickupLat, pickupLng]);
+  const ambulance = useMemo<LatLng | null>(
+    () => (locationLat !== null && locationLng !== null ? { lat: locationLat, lng: locationLng } : null),
+    [locationLat, locationLng]
+  );
   const showAmbulance = status === 'accepted' || status === 'on_the_way' || status === 'arrived' || status === 'picked_up';
+  const fitTo = useMemo<LatLng[]>(
+    () => [
+      pickup,
+      ...(destination ? [destination] : []),
+      ...(showAmbulance && ambulance ? [ambulance] : [])
+    ],
+    [ambulance, destination, pickup, showAmbulance]
+  );
 
   const mapCenter = showAmbulance && ambulance ? ambulance : pickup;
 
@@ -275,14 +322,14 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
         id: 'ambulance',
         position: ambulance,
         label: 'Your ambulance',
-        detail: location ? `Updated ${formatDate(location.updated_at)}` : undefined,
+        detail: locationUpdatedAt ? `Updated ${formatDate(locationUpdatedAt)}` : undefined,
         variant: 'ambulance',
-        heading: location?.heading ?? null
+        heading: locationHeading
       });
     }
 
     return values;
-  }, [ambulance, booking.destination.address, booking.destination.name, booking.pickup.address, destination, location, pickup, showAmbulance]);
+  }, [ambulance, booking.destination.address, booking.destination.name, booking.pickup.address, destination, locationHeading, locationUpdatedAt, pickup, showAmbulance]);
 
   const polylines = useMemo<MapPolyline[]>(() => {
     const points: LatLng[] = [];
@@ -326,9 +373,9 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
 
     try {
       await navigator.clipboard.writeText(url);
-      setNotice('Tracking link copied.');
+      if (mountedRef.current) setNotice('Tracking link copied.');
     } catch {
-      setNotice(url);
+      if (mountedRef.current) setNotice(url);
     }
   }, []);
 
@@ -336,28 +383,33 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
     if (!window.confirm('Cancel this booking?')) return;
 
     setBusy(true);
-    const supabase = createClient();
-    const { data, error } = await supabase.rpc('cancel_booking_by_token', {
-      p_token: booking.tracking_token,
-      p_reason: 'Cancelled by customer'
-    });
-    const parsed = cancelResultSchema.safeParse(data);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc('cancel_booking_by_token', {
+        p_token: booking.tracking_token,
+        p_reason: 'Cancelled by customer'
+      });
+      if (!mountedRef.current) return;
+      const parsed = cancelResultSchema.safeParse(data);
 
-    if (error || !parsed.success || !parsed.data.ok) {
-      setNotice(parsed.success ? parsed.data.message || 'Could not cancel this booking.' : 'Could not cancel this booking.');
-      setBusy(false);
-      return;
+      if (error || !parsed.success || !parsed.data.ok) {
+        setNotice(parsed.success ? parsed.data.message || 'Could not cancel this booking.' : 'Could not cancel this booking.');
+        return;
+      }
+
+      setStatus('cancelled');
+      setTimestamps((current) => ({ ...current, cancelled_at: new Date().toISOString() }));
+      setNotice(
+        parsed.data.refund_flagged
+          ? 'Booking cancelled. Your refund will be processed.'
+          : 'Booking cancelled.'
+      );
+      router.refresh();
+    } catch {
+      if (mountedRef.current) setNotice('Could not cancel this booking.');
+    } finally {
+      if (mountedRef.current) setBusy(false);
     }
-
-    setStatus('cancelled');
-    setTimestamps((current) => ({ ...current, cancelled_at: new Date().toISOString() }));
-    setNotice(
-      parsed.data.refund_flagged
-        ? 'Booking cancelled. Your refund will be processed.'
-        : 'Booking cancelled.'
-    );
-    setBusy(false);
-    router.refresh();
   }, [booking.tracking_token, router]);
 
   const statusMessage =
@@ -426,7 +478,7 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
               center={mapCenter}
               markers={markers}
               polylines={polylines}
-              fitTo={[pickup, ...(destination ? [destination] : []), ...(showAmbulance && ambulance ? [ambulance] : [])]}
+              fitTo={fitTo}
               className="h-full rounded-none border-0"
             />
           </div>
