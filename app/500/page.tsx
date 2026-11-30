@@ -16,7 +16,7 @@ export default function ServerErrorPage() {
           <Link href="/">Back to home</Link>
         </Button>
         <Button asChild variant="outline">
-          <Link href="/book/track">Track a booking</Link>
+          <Link href="/book">Book an ambulance</Link>
         </Button>
       </div>
     </div>

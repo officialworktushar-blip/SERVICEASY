@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export function AdminPlaceholder({ title, description }: { title: string; description: string }) {
@@ -9,11 +11,21 @@ export function AdminPlaceholder({ title, description }: { title: string; descri
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>Coming soon</CardTitle>
-          <CardDescription>This module will be available in a later phase.</CardDescription>
+          <CardTitle>Operations guidance</CardTitle>
+          <CardDescription>
+            Live booking, payment and responder details are available in the dashboard and the dedicated sections in
+            the sidebar.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="h-40 rounded-lg border border-dashed border-navy-200 bg-surface" />
+        <CardContent className="space-y-4 text-sm leading-relaxed text-navy-600">
+          <p>
+            Use Bookings to review active trips, Payments to verify Razorpay transactions and issue refunds, and
+            Audit Log to trace every administrative change. Assignments and cancellations should always be made from
+            the booking detail page so the audit trail stays complete.
+          </p>
+          <Button asChild variant="outline">
+            <Link href="/admin">Back to dashboard</Link>
+          </Button>
         </CardContent>
       </Card>
     </div>

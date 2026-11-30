@@ -35,7 +35,7 @@ function asJson(value: unknown): Json {
 
 function refreshCategoryPages() {
   revalidatePath('/admin/categories');
-  revalidatePath('/categories');
+  revalidatePath('/ambulances');
   revalidatePath('/');
 }
 

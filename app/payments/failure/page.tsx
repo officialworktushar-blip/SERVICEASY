@@ -15,7 +15,7 @@ export default function PaymentFailurePage({
 }) {
   const rawToken = Array.isArray(searchParams.token) ? searchParams.token[0] : searchParams.token;
   const token = rawToken && trackingTokenSchema.safeParse(rawToken).success ? rawToken : null;
-  const trackingHref = token ? `/track/${token}` : '/book/track';
+  const trackingHref = token ? `/track/${token}` : '/book';
 
   return (
     <main className="container flex min-h-[70vh] max-w-xl items-center py-10">

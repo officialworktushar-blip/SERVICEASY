@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 
 const links = [
   { href: '/how-it-works', label: 'How it works' },
-  { href: '/categories', label: 'Ambulances' },
+  { href: '/ambulances', label: 'Ambulances' },
   { href: '/hospitals', label: 'Hospitals' },
   { href: '/about', label: 'About' },
   { href: '/contact', label: 'Contact' }
@@ -56,8 +56,8 @@ export function SiteHeader() {
             <ShieldCheck className="h-3 w-3" /> 24/7
           </Badge>
           {signedIn ? (
-            <Link href="/book/track" className="text-xs font-semibold text-navy-600 hover:text-emergency">
-              My trips
+            <Link href="/book" className="text-xs font-semibold text-navy-600 hover:text-emergency">
+              Book a trip
             </Link>
           ) : (
             <Link href="/login" className="text-xs font-semibold text-navy-600 hover:text-emergency">

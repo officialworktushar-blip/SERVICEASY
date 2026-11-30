@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export function ResponderPlaceholder({ title, description }: { title: string; description: string }) {
@@ -9,11 +11,20 @@ export function ResponderPlaceholder({ title, description }: { title: string; de
       </div>
       <Card>
         <CardHeader>
-          <CardTitle>Coming soon</CardTitle>
-          <CardDescription>This screen will be available in a later phase.</CardDescription>
+          <CardTitle>Responder workspace</CardTitle>
+          <CardDescription>
+            Keep your availability on and your location shared while you are on duty so dispatch can reach you.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="h-40 rounded-lg border border-dashed border-navy-200 bg-surface" />
+        <CardContent className="space-y-4 text-sm leading-relaxed text-navy-600">
+          <p>
+            New requests appear in your dashboard as soon as dispatch sends them. Accept a request only when you can
+            reach the pickup point, then update the trip status at each stage so the customer&apos;s tracking link stays
+            accurate.
+          </p>
+          <Button asChild variant="outline">
+            <Link href="/responder">Go to dashboard</Link>
+          </Button>
         </CardContent>
       </Card>
     </div>

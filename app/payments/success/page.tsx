@@ -16,7 +16,7 @@ export default function PaymentSuccessPage({
 }) {
   const rawToken = Array.isArray(searchParams.token) ? searchParams.token[0] : searchParams.token;
   const token = rawToken && trackingTokenSchema.safeParse(rawToken).success ? rawToken : null;
-  const trackingHref = token ? `/track/${token}` : '/book/track';
+  const trackingHref = token ? `/track/${token}` : '/book';
   const rawVerified = Array.isArray(searchParams.verified) ? searchParams.verified[0] : searchParams.verified;
 
   return (

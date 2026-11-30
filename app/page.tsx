@@ -1,5 +1,15 @@
 import Link from 'next/link';
-import { ArrowRight, Phone, ShieldCheck } from 'lucide-react';
+import {
+  Ambulance,
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  Building2,
+  LifeBuoy,
+  Phone,
+  ShieldCheck,
+  type LucideIcon
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { publicEnv } from '@/lib/env';
@@ -48,11 +58,37 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-      <section className="container py-16 text-center">
-        <h2 className="text-2xl font-bold sm:text-3xl">Detailed service pages are coming in Phase 3.</h2>
-        <p className="mt-3 text-sm text-navy-400">
-          Continue with each approved phase to complete the platform.
-        </p>
+      <section className="border-t border-navy-100 bg-surface/50 py-16">
+        <div className="container">
+          <div className="text-center">
+            <h2 className="text-2xl font-bold sm:text-3xl">Everything you need, in one place</h2>
+            <p className="mx-auto mt-3 max-w-2xl text-sm text-navy-500">
+              Understand the booking flow, compare ambulance types, find a hospital, or reach our support team before
+              you make a request.
+            </p>
+          </div>
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {(
+              [
+                { href: '/how-it-works', label: 'How it works', detail: 'Four clear steps from pin to pickup.', icon: BookOpen },
+                { href: '/ambulances', label: 'Ambulance types', detail: 'Find the right level of care.', icon: Ambulance },
+                { href: '/hospitals', label: 'Hospitals we cover', detail: 'See nearby facilities and coverage.', icon: Building2 },
+                { href: '/contact', label: 'Support 24/7', detail: 'Talk to a real person any time.', icon: LifeBuoy }
+              ] as { href: string; label: string; detail: string; icon: LucideIcon }[]
+            ).map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="group rounded-xl border border-navy-100 bg-white p-5 transition hover:border-emergency-200 hover:shadow-card"
+              >
+                <item.icon className="h-6 w-6 text-emergency" />
+                <p className="mt-4 font-bold text-navy group-hover:text-emergency">{item.label}</p>
+                <p className="mt-1 text-xs text-navy-500">{item.detail}</p>
+                <ArrowUpRight className="mt-3 h-4 w-4 text-navy-300 transition group-hover:text-emergency" />
+              </Link>
+            ))}
+          </div>
+        </div>
       </section>
     </>
   );

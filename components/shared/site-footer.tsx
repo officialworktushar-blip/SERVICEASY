@@ -9,7 +9,7 @@ const columns = [
     links: [
       { href: '/book', label: 'Book an ambulance' },
       { href: '/how-it-works', label: 'How it works' },
-      { href: '/categories', label: 'Ambulance types' },
+      { href: '/ambulances', label: 'Ambulance types' },
       { href: '/hospitals', label: 'Hospitals we cover' }
     ]
   },
@@ -27,7 +27,7 @@ const columns = [
     links: [
       { href: '/privacy', label: 'Privacy policy' },
       { href: '/terms', label: 'Terms of service' },
-      { href: '/refunds', label: 'Refund policy' }
+      { href: '/refund-policy', label: 'Refund policy' }
     ]
   }
 ];
