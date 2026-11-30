@@ -376,8 +376,9 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
     }
 
     try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard) {
-        await navigator.clipboard.writeText(url);
+      const clipboard = globalThis.navigator?.clipboard;
+      if (clipboard) {
+        await clipboard.writeText(url);
         if (mountedRef.current) setNotice('Tracking link copied.');
       } else if (mountedRef.current) {
         setNotice(url);

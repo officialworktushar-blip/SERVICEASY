@@ -1,8 +1,54 @@
 import { NextResponse } from 'next/server';
-import { friendlyAuthError, getRoleRedirect, type AuthContext } from '@/lib/auth';
+import {
+  friendlyAuthError,
+  getRoleRedirect,
+  type AuthContext,
+  type AuthResponder
+} from '@/lib/auth';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import { loginSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
 import { clientIp, rateLimit } from '@/src/lib/rateLimit';
+
+type ErrorLike = {
+  message?: unknown;
+  code?: unknown;
+  details?: unknown;
+  hint?: unknown;
+  status?: unknown;
+} | null;
+
+function logLoginFailure(
+  step: string,
+  userId: string | null,
+  error: unknown,
+  context: Record<string, unknown> = {}
+) {
+  const errorLike = (error && typeof error === 'object' ? error : null) as ErrorLike;
+  const message =
+    (typeof errorLike?.message === 'string' ? errorLike.message : null) ??
+    (error instanceof Error ? error.message : String(error));
+
+  console.error('[auth/login] failure', {
+    step,
+    userId,
+    ...context,
+    message,
+    code: errorLike?.code ?? null,
+    details: errorLike?.details ?? null,
+    hint: errorLike?.hint ?? null,
+    status: errorLike?.status ?? null
+  });
+}
+
+async function signOutAfterFailure(supabase: ReturnType<typeof createClient>, userId: string | null) {
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) logLoginFailure('auth.signOut_after_failure', userId, error);
+  } catch (error) {
+    logLoginFailure('auth.signOut_after_failure', userId, error);
+  }
+}
 
 export async function POST(request: Request) {
   const rate = await rateLimit(`auth:login:${clientIp(request)}`, 10, 600);
@@ -33,46 +79,104 @@ export async function POST(request: Request) {
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
+    logLoginFailure('auth.signInWithPassword', null, error);
     return NextResponse.json({ error: friendlyAuthError(error.message) }, { status: 401 });
   }
 
-  const userId = data.user.id;
-  const { data: profile } = await supabase
+  const user = data.user;
+  if (!user?.id) {
+    logLoginFailure('auth.signInWithPassword', null, new Error('Password sign-in returned no user id'));
+    await signOutAfterFailure(supabase, null);
+    return NextResponse.json({ error: 'Unable to sign in. Please try again.' }, { status: 500 });
+  }
+
+  const userId = user.id;
+
+  let admin: ReturnType<typeof createAdminClient>;
+  try {
+    admin = createAdminClient();
+  } catch (error) {
+    logLoginFailure('admin.createClient', userId, error);
+    await signOutAfterFailure(supabase, userId);
+    return NextResponse.json(
+      { error: 'Unable to verify your account right now. Please try again.' },
+      { status: 500 }
+    );
+  }
+
+  const { data: profile, error: profileError } = await admin
     .from('profiles')
     .select('id, role, full_name, phone')
     .eq('id', userId)
     .maybeSingle();
 
-  if (!profile) {
-    await supabase.auth.signOut();
+  if (profileError) {
+    logLoginFailure('profiles.select', userId, profileError);
+    await signOutAfterFailure(supabase, userId);
     return NextResponse.json(
-      { error: 'This account is not set up. Please contact support.' },
+      { error: 'Unable to verify your account right now. Please try again.' },
+      { status: 500 }
+    );
+  }
+
+  if (!profile) {
+    logLoginFailure('profiles.select', userId, new Error('No profile row found for authenticated user'));
+    await signOutAfterFailure(supabase, userId);
+    return NextResponse.json(
+      { error: 'Your account profile is missing. Please contact support.' },
       { status: 403 }
     );
   }
 
-  const { data: responder } = await supabase
-    .from('responders')
-    .select('id, approval_status, status')
-    .eq('profile_id', userId)
-    .maybeSingle();
-
   if (expectedRole && profile.role !== expectedRole) {
-    await supabase.auth.signOut();
+    logLoginFailure('role.check', userId, new Error('Account role does not match the requested sign-in role'), {
+      expectedRole,
+      actualRole: profile.role
+    });
+    await signOutAfterFailure(supabase, userId);
     const label = expectedRole === 'admin' ? 'admin' : expectedRole === 'responder' ? 'responder' : 'customer';
     return NextResponse.json({ error: `This account does not have ${label} access.` }, { status: 403 });
   }
 
-  const context: AuthContext = {
-    user: { id: userId, email: data.user.email ?? null, phone: data.user.phone ?? null },
-    profile,
-    responder: responder
+  let responder: AuthResponder | null = null;
+  if (expectedRole === 'responder' || profile.role === 'responder') {
+    const { data: responderRow, error: responderError } = await admin
+      .from('responders')
+      .select('id, approval_status, status')
+      .eq('profile_id', userId)
+      .maybeSingle();
+
+    if (responderError) {
+      logLoginFailure('responders.select', userId, responderError);
+      await signOutAfterFailure(supabase, userId);
+      return NextResponse.json(
+        { error: 'Unable to verify your account right now. Please try again.' },
+        { status: 500 }
+      );
+    }
+
+    if (!responderRow && expectedRole === 'responder') {
+      logLoginFailure('responders.select', userId, new Error('No responder row found for authenticated responder'));
+      await signOutAfterFailure(supabase, userId);
+      return NextResponse.json(
+        { error: 'Your responder details are missing. Please contact support.' },
+        { status: 403 }
+      );
+    }
+
+    responder = responderRow
       ? {
-          id: responder.id,
-          approval_status: responder.approval_status,
-          status: responder.status
+          id: responderRow.id,
+          approval_status: responderRow.approval_status,
+          status: responderRow.status
         }
-      : null
+      : null;
+  }
+
+  const context: AuthContext = {
+    user: { id: user.id, email: user.email ?? null, phone: user.phone ?? null },
+    profile,
+    responder
   };
 
   const roleRedirect = getRoleRedirect(context);
