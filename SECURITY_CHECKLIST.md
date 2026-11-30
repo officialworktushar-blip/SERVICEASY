@@ -33,7 +33,7 @@ Last reviewed: Phase 11 (static code review, no terminal commands run).
 | `GET /api/admin/payments/export` | `requireAdminApi()` | `adminPaymentExportQuerySchema` | `5/600s` per admin | Date range + `limit <= 5000`; CSV formula escaping; `no-store`. |
 | Admin assign / cancel | `requireAdminApi()` | UUID + action schemas | Admin mutation origin check | Side effects through service RPCs. |
 | Responder accept / reject / trip status | Current user + responder ownership/RPC | UUID + Zod schemas | Mutation origin check | No raw database errors returned. |
-| `POST/GET /api/dispatch/run`, `POST/GET /api/cron/stale-responders` | `CRON_SECRET` | No input | `force-dynamic` + `no-store` | `GET` kept for cron compatibility; secret required. |
+| `POST/GET /api/dispatch/run`, `POST/GET /api/cron/stale-responders` | `CRON_SECRET` | No input | `force-dynamic` + `no-store` | Manual use only; no Vercel cron schedule; secret required. |
 | `GET /api/health` | Public | No input | Not required | Static status only. |
 
 - Same-origin check for cookie-based admin/responder mutations added in `middleware.ts`.
@@ -83,6 +83,6 @@ Manual check: after deploy, inspect response headers with browser DevTools and c
 - Confirm live Supabase `storage.objects` RLS is enabled and `responder-documents` bucket is private.
 - Confirm `auth.uid()` cannot update `profiles.role` or `responders.approval_status`.
 - Confirm `service_role` key is present only in server environment variables.
-- Confirm `CRON_SECRET` is at least 16 characters and cron requests include `Authorization: Bearer <CRON_SECRET>`.
+- Confirm `CRON_SECRET` is at least 16 characters if the manual dispatch endpoints are used.
 - Confirm Razorpay webhook secret matches the dashboard and webhook URL is HTTPS.
 - Run lint/typecheck/build in an environment with terminal access (not done here because terminal use was disallowed).

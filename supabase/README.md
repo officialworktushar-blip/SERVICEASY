@@ -21,7 +21,7 @@ Run these files in the Supabase SQL editor, in this exact order. Each file is st
 | 15 | `migrations/016_security_hardening.sql` | Fixes role/approval self-escalation, tightens function grants, makes audit/rate-limit tables service-write only, and tightens Realtime token topics. |
 | 16 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
 
-`migrations/013_optional_cron.sql` is commented and optional. Run it only when Supabase `pg_cron` and `pg_net` should call the dispatch and stale-responder endpoints directly.
+`migrations/013_optional_cron.sql` is commented, optional, and not enabled in the current deployment. Run it only when Supabase `pg_cron` and `pg_net` should call the dispatch and stale-responder endpoints directly.
 
 ## After seeding
 

@@ -15,17 +15,6 @@ export const coordinatesSchema = z.object({
   lng: z.number().min(-180).max(180)
 });
 
-export const otpRequestSchema = z.object({
-  phone: phoneSchema,
-  fullName: z.string().trim().min(2).max(80).optional()
-});
-
-export const otpVerifySchema = z.object({
-  phone: phoneSchema,
-  token: z.string().trim().min(4).max(10),
-  fullName: z.string().trim().min(2).max(80).optional()
-});
-
 export const quoteSchema = z.object({
   categoryId: z.string().uuid(),
   pickupLat: z.number().min(-90).max(90),

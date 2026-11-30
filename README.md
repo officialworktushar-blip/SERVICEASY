@@ -33,7 +33,7 @@
 1. Node.js 18+ installed.
 2. Install dependencies: `npm install`
 3. Copy `.env.example` to `.env.local`.
-4. Fill all Supabase, Razorpay, and cron values.
+4. Fill all Supabase and Razorpay values.
 5. Apply database migrations in order (see below).
 6. Start the app: `npm run dev`
 7. Open `http://localhost:3000`.
@@ -77,7 +77,7 @@ Run files in this exact order in the Supabase SQL editor or Supabase CLI.
 15. `supabase/migrations/016_security_hardening.sql`
 16. `supabase/seed.sql`
 
-`supabase/migrations/013_optional_cron.sql` is optional and commented. More details are in `supabase/README.md`.
+`supabase/migrations/013_optional_cron.sql` is optional, commented, and not enabled. More details are in `supabase/README.md`.
 
 After migration 016, verify that a normal authenticated user cannot change `profiles.role` or `responders.approval_status`.
 
@@ -97,14 +97,14 @@ where id = (select id from auth.users where email = 'admin@example.com');
 5. In Admin → Settings, set the booking fee, dispatch radii, support phone, and timeouts.
 6. In Admin → Hospitals, replace or delete all `SAMPLE - ...` hospitals before going live.
 
-## डिस्पैच क्रॉन / Dispatch cron
+## Dispatch endpoints
 
-Two protected endpoints exist:
+Two protected endpoints exist for manual use:
 
 - `POST /api/dispatch/run`
 - `POST /api/cron/stale-responders`
 
-Both also accept `GET` for simple schedulers. Requests require:
+Both also accept `GET`. Requests require:
 
 ```text
 Authorization: Bearer <CRON_SECRET>
@@ -112,10 +112,7 @@ Authorization: Bearer <CRON_SECRET>
 
 Each response uses `Cache-Control: no-store`.
 
-Suggested schedules:
-
-- Dispatch: every 30–60 seconds.
-- Stale responders: every 2–5 minutes.
+No Vercel Cron Jobs are configured: `vercel.json` has no `crons` array because Hobby accounts only allow a daily cron. Dispatch runs from the Razorpay webhook; these endpoints are only for manual recovery.
 
 Never expose `CRON_SECRET` to the browser.
 
@@ -145,7 +142,7 @@ https://YOUR_DOMAIN/api/razorpay/webhook
 
 7. Select `payment.captured`, `payment.failed`, and `refund.processed`.
 8. Copy the webhook secret into `RAZORPAY_WEBHOOK_SECRET`.
-9. Configure the two cron endpoints with `Authorization: Bearer <CRON_SECRET>`.
+9. Ignore scheduler setup; Vercel cron is not configured on the Hobby plan.
 
 ## टेस्टिंग चेकलिस्ट / Testing checklist
 
@@ -161,7 +158,7 @@ https://YOUR_DOMAIN/api/razorpay/webhook
 - Trip status advances through `on_the_way`, `arrived`, `picked_up`, and `completed`.
 - Admin refund records an idempotency key and cannot double-refund.
 - Admin audit log captures mutations.
-- Cron endpoints reject missing/wrong secrets.
+- Manual dispatch endpoints reject missing/wrong secrets.
 - PWA installs on mobile, opens standalone, and shows offline fallback.
 - Keyboard-only navigation reaches all controls with visible focus.
 - 404, 500, loading, and empty states render correctly.
@@ -173,6 +170,7 @@ https://YOUR_DOMAIN/api/razorpay/webhook
 - Live ambulance location is available only through token-scoped Realtime broadcasts.
 - Razorpay refund status may arrive after the API call; webhooks perform the final sync.
 - Nominatim has usage limits; production traffic should use a properly configured provider or self-hosted instance.
+- No in-app SMS or OTP is sent; booking confirmation is emailed manually from the Gmail account to the ambulance mailbox.
 - No terminal commands were run during documentation/security edits here; lint, typecheck, and build must be run by the developer.
 - PNG PWA icons must be exported manually from `public/icon.svg`.
 
@@ -182,7 +180,7 @@ https://YOUR_DOMAIN/api/razorpay/webhook
 - Replace sample hospitals and categories.
 - Set production env vars and HTTPS site URL.
 - Add Razorpay webhook and verify signature with a test event.
-- Configure cron endpoints with the secret.
+- Confirm no Vercel cron schedules are configured.
 - Export all PWA icons.
 - Run `npm run lint`, `npm run typecheck`, and `npm run build`.
 - Check response headers for CSP, HSTS, `X-Frame-Options`, and `Referrer-Policy`.
@@ -200,4 +198,4 @@ https://YOUR_DOMAIN/api/razorpay/webhook
    - `public/icon-maskable-512.png` — 512×512, maskable with safe zone padding.
 2. Apply `supabase/migrations/016_security_hardening.sql`.
 3. Run `npm install`, `npm run lint`, `npm run typecheck`, and `npm run build`.
-4. Verify Razorpay webhook and cron headers in the deployed environment.
+4. Verify the Razorpay webhook in the deployed environment.
