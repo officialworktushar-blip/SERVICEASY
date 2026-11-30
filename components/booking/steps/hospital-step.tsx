@@ -39,34 +39,38 @@ export function HospitalStep({
   const [manualMode, setManualMode] = useState(manualDestination.lat !== null);
 
   useEffect(() => {
-    if (pickup.lat === null || pickup.lng === null) return;
+    const pickupLat = pickup.lat;
+    const pickupLng = pickup.lng;
+    if (pickupLat === null || pickupLng === null) return;
     let active = true;
     const supabase = createClient();
-    setLoading(true);
-    setError(null);
 
-    void supabase
-      .rpc('get_hospitals_near', {
-        p_lat: pickup.lat,
-        p_lng: pickup.lng,
-        p_limit: 100
-      })
-      .then(({ data, error: rpcError }) => {
+    async function loadHospitals() {
+      setLoading(true);
+      setError(null);
+      try {
+        const { data, error: rpcError } = await supabase.rpc('get_hospitals_near', {
+          p_lat: pickupLat,
+          p_lng: pickupLng,
+          p_limit: 100
+        });
         if (!active) return;
+        if (rpcError) throw rpcError;
         const parsed = nearbySchema.safeParse(data ?? []);
-        if (rpcError || !parsed.success) {
+        if (!parsed.success) {
           setError('Nearby hospitals could not be loaded. You can enter an address manually.');
         } else {
           setHospitals(parsed.data);
         }
-        setLoading(false);
-      })
-      .catch(() => {
+      } catch {
         if (!active) return;
         setError('Nearby hospitals could not be loaded. You can enter an address manually.');
-        setLoading(false);
-      });
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
 
+    void loadHospitals();
     return () => {
       active = false;
     };

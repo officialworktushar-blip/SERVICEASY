@@ -5,6 +5,10 @@ import { createClient } from '@/lib/supabase/server';
 
 export async function logoutAction() {
   const supabase = createClient();
-  await supabase.auth.signOut().catch(() => null);
+  try {
+    await supabase.auth.signOut();
+  } catch {
+    redirect('/');
+  }
   redirect('/');
 }

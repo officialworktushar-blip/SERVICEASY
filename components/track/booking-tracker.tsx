@@ -224,9 +224,11 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
     const supabase = createClient();
     let active = true;
 
-    void supabase
-      .rpc('get_booking_live_location', { p_token: booking.tracking_token })
-      .then(({ data, error }) => {
+    async function loadLiveLocation() {
+      try {
+        const { data, error } = await supabase.rpc('get_booking_live_location', {
+          p_token: booking.tracking_token
+        });
         if (!active) return;
         if (error) {
           setNotice('Could not load the live location.');
@@ -243,10 +245,12 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
             updated_at: parsed.data.updated_at
           });
         }
-      })
-      .catch(() => {
+      } catch {
         if (active) setNotice('Could not load the live location.');
-      });
+      }
+    }
+
+    void loadLiveLocation();
 
     const channel = supabase
       .channel(`booking:${booking.tracking_token}`, { config: { private: true } })

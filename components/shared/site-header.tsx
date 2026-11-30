@@ -25,14 +25,17 @@ export function SiteHeader() {
   useEffect(() => {
     let active = true;
     const supabase = createClient();
-    supabase.auth
-      .getUser()
-      .then(({ data }) => {
+
+    async function loadSession() {
+      try {
+        const { data } = await supabase.auth.getUser();
         if (active) setSignedIn(Boolean(data.user));
-      })
-      .catch(() => {
+      } catch {
         if (active) setSignedIn(false);
-      });
+      }
+    }
+
+    void loadSession();
     return () => {
       active = false;
     };
