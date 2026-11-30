@@ -3,7 +3,7 @@
 import { MapPin } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { LocationPicker, type PickedLocation } from '@/src/components/map';
-import { StepActions } from './step-actions';
+import { StepActions } from '../step-actions';
 
 export function PickupStep({
   value,
