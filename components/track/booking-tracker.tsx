@@ -211,7 +211,16 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
       .then(({ data, error }) => {
         if (!active || error) return;
         const parsed = liveLocationSchema.safeParse(data);
-        if (parsed.success) setLocation(parsed.data);
+        if (parsed.success) {
+          setLocation({
+            responder_id: parsed.data.responder_id,
+            lat: parsed.data.lat,
+            lng: parsed.data.lng,
+            heading: parsed.data.heading ?? null,
+            speed: parsed.data.speed ?? null,
+            updated_at: parsed.data.updated_at
+          });
+        }
       });
 
     const channel = supabase

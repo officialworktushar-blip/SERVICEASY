@@ -193,8 +193,8 @@ export function BookingWizard({
         }
         setDraft((current) => ({
           ...current,
-          bookingId: result.bookingId,
-          trackingToken: result.trackingToken,
+          bookingId: result.bookingId ?? null,
+          trackingToken: result.trackingToken ?? null,
           quote: result.quote ?? current.quote
         }));
       } catch {
