@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, FileText, PauseCircle, RotateCcw, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, PauseCircle, RotateCcw, XCircle } from 'lucide-react';
 import {
   approveResponderAction,
   reactivateResponderAction,
@@ -36,7 +36,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
 import { errorFieldValue } from '@/lib/error-fields';
 import {
+  identityProofSubtypeLabels,
   responderDocumentLabels,
+  type IdentityProofSubtype,
   type ResponderDocumentStatus,
   type ResponderDocumentType
 } from '@/lib/responder-documents';
@@ -45,10 +47,12 @@ import { titleCase } from '@/lib/utils';
 
 export type ResponderDocumentView = {
   type: ResponderDocumentType;
+  required: boolean;
+  subtype: IdentityProofSubtype | null;
+  uploaded: boolean;
   status: ResponderDocumentStatus;
   fileName: string;
   uploadedAt: string;
-  uploaded: boolean;
   reason?: string;
   url: string | null;
 };
@@ -75,6 +79,8 @@ export type ResponderDetailData = {
   lastSeenAt: string | null;
   rejectionReason: string | null;
   stationAddress: string | null;
+  requiredDocsUploaded: number;
+  requiredDocsTotal: number;
   documents: ResponderDocumentView[];
   trips: ResponderTripView[];
 };
@@ -84,12 +90,6 @@ type ReasonDialog =
   | { kind: 'responder' }
   | { kind: 'document'; documentType: ResponderDocumentType }
   | null;
-
-const documentStatusVariant: Record<ResponderDocumentStatus, 'warning' | 'success' | 'emergency'> = {
-  pending: 'warning',
-  verified: 'success',
-  rejected: 'emergency'
-};
 
 function formatDate(value: string | null) {
   return value ? new Date(value).toLocaleString() : 'Never';
@@ -245,10 +245,26 @@ export function ResponderDetail({ data }: { data: ResponderDetailData }) {
       <section className="rounded-lg border border-navy-100 bg-white p-5">
         <h2 className="text-lg font-bold">Moderation</h2>
         <p className="mt-1 text-sm text-navy-400">Changes are audit logged and visible to the responder.</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button type="button" variant="default" aria-busy={busy('moderation:approve')} onClick={() => runModeration('approve')}>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="default"
+            disabled={data.approvalStatus === 'pending' && data.requiredDocsUploaded < data.requiredDocsTotal}
+            title={
+              data.requiredDocsUploaded < data.requiredDocsTotal
+                ? 'Driving Licence and Identity Proof (Aadhaar or PAN) are required before approval.'
+                : undefined
+            }
+            aria-busy={busy('moderation:approve')}
+            onClick={() => runModeration('approve')}
+          >
             <CheckCircle2 className="h-4 w-4" /> {busy('moderation:approve') ? 'Approving…' : 'Approve'}
           </Button>
+          {data.approvalStatus === 'pending' && data.requiredDocsUploaded < data.requiredDocsTotal && (
+            <p className="text-xs text-navy-400">
+              Upload Driving Licence and Identity Proof to approve.
+            </p>
+          )}
           <Button
             type="button"
             variant="emergency"
@@ -316,74 +332,97 @@ export function ResponderDetail({ data }: { data: ResponderDetailData }) {
         </section>
 
         <section className="rounded-lg border border-navy-100 bg-white p-5">
-          <h2 className="text-lg font-bold">Documents</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">Documents</h2>
+            <p className="text-sm text-navy-400">
+              Required documents: {data.requiredDocsUploaded}/{data.requiredDocsTotal} uploaded
+            </p>
+          </div>
           <p className="mt-1 text-sm text-navy-400">Private files open through a one-hour signed link.</p>
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 divide-y divide-navy-100">
             {data.documents.map((document) => {
               const verifyKey = `document:${document.type}:verify`;
               const rejectKey = `document:${document.type}:rejected`;
+              const canReview = document.uploaded && document.status === 'pending';
               return (
-                <div key={document.type} className="rounded-md border border-navy-100 p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold">{responderDocumentLabels[document.type]}</p>
-                      <p className="text-xs text-navy-400">
-                        {document.fileName} · Uploaded {formatDate(document.uploadedAt)}
-                      </p>
-                    </div>
-                    <Badge variant={documentStatusVariant[document.status]}>{titleCase(document.status)}</Badge>
+                <div key={document.type} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold">
+                      {responderDocumentLabels[document.type]}
+                      {document.type === 'identity_proof' && document.subtype
+                        ? ` · ${identityProofSubtypeLabels[document.subtype]}`
+                        : ''}
+                      {!document.required && (
+                        <span className="ml-2 text-xs font-normal text-navy-400">(optional)</span>
+                      )}
+                    </p>
+                    <p className="text-xs text-navy-400">
+                      {document.uploaded
+                        ? `${document.fileName} · ${formatDate(document.uploadedAt)}`
+                        : document.required
+                          ? 'Required'
+                          : 'Optional'}
+                    </p>
+                    {document.reason && <p className="mt-1 text-xs text-emergency-700">{document.reason}</p>}
                   </div>
-                  {document.reason && <p className="mt-2 text-xs text-emergency-700">{document.reason}</p>}
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    {!document.uploaded && document.required ? (
+                      <Badge variant="warning">Not uploaded</Badge>
+                    ) : (
+                      <Badge
+                        variant={
+                          !document.uploaded
+                            ? 'secondary'
+                            : document.status === 'verified'
+                              ? 'success'
+                              : document.status === 'rejected'
+                                ? 'emergency'
+                                : 'warning'
+                        }
+                      >
+                        {!document.uploaded
+                          ? 'Not uploaded'
+                          : document.status === 'pending'
+                            ? 'Uploaded'
+                            : titleCase(document.status)}
+                      </Badge>
+                    )}
                     {document.url && (
-                      <Button asChild variant="outline" size="sm">
+                      <Button asChild variant="ghost" size="sm">
                         <a href={document.url} target="_blank" rel="noreferrer">
-                          <FileText className="h-4 w-4" /> View
+                          View
                         </a>
                       </Button>
                     )}
-                    <Button
-                      type="button"
-                      variant="default"
-                      size="sm"
-                      aria-busy={busy(verifyKey)}
-                      onClick={() => {
-                        if (!document.uploaded) {
-                          const message = 'That document has not been uploaded.';
-                          setError(message);
-                          toast({ title: 'Action failed', description: message, variant: 'error' });
-                          return;
-                        }
-                        runDocumentVerification(document.type, 'verified');
-                      }}
-                    >
-                      {busy(verifyKey) ? 'Verifying…' : 'Verify'}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="emergency"
-                      size="sm"
-                      onClick={() => {
-                        if (!document.uploaded) {
-                          const message = 'That document has not been uploaded.';
-                          setError(message);
-                          toast({ title: 'Action failed', description: message, variant: 'error' });
-                          return;
-                        }
-                        setReason('');
-                        setReasonDialog({ kind: 'document', documentType: document.type });
-                      }}
-                      aria-busy={busy(rejectKey)}
-                    >
-                      Reject
-                    </Button>
+                    {canReview && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="default"
+                          size="sm"
+                          aria-busy={busy(verifyKey)}
+                          onClick={() => runDocumentVerification(document.type, 'verified')}
+                        >
+                          {busy(verifyKey) ? '…' : 'Verify'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="emergency"
+                          size="sm"
+                          aria-busy={busy(rejectKey)}
+                          onClick={() => {
+                            setReason('');
+                            setReasonDialog({ kind: 'document', documentType: document.type });
+                          }}
+                        >
+                          Reject
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
               );
             })}
-            {data.documents.every((document) => !document.uploaded) && (
-              <p className="text-sm text-navy-400">No documents uploaded yet.</p>
-            )}
           </div>
         </section>
       </div>

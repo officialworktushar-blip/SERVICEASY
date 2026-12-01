@@ -11,9 +11,11 @@ import { ErrorState, PageHeader } from '@/components/shared/state';
 import { getResponderById, logResponderAdminFailure } from '@/lib/admin/responders';
 import { approvalStatusValues } from '@/lib/enums';
 import {
+  countRequiredDocuments,
+  isRequiredDocumentType,
   parseResponderDocuments,
-  responderDocumentLabels,
-  responderDocumentTypes
+  responderDocumentTypes,
+  requiredDocumentTypes
 } from '@/lib/responder-documents';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { Database } from '@/lib/supabase/types';
@@ -74,33 +76,30 @@ export default async function AdminResponderDetailPage({ params }: { params: { i
   const documentViews: ResponderDocumentView[] = [];
 
   for (const type of responderDocumentTypes) {
+    const required = isRequiredDocumentType(type);
     const meta = documents[type];
-    if (!meta) {
-      documentViews.push({
-        type,
-        status: 'pending',
-        fileName: `${responderDocumentLabels[type]} not uploaded`,
-        uploadedAt: '',
-        uploaded: false,
-        url: null
-      });
-      continue;
+    if (!required && !meta) continue;
+
+    let url: string | null = null;
+    if (meta) {
+      const { data: signed, error: signedError } = await admin.storage
+        .from('responder-documents')
+        .createSignedUrl(meta.path, 60 * 60);
+
+      if (signedError) logResponderAdminFailure(`storage.createSignedUrl.${type}`, id, signedError);
+      url = signed?.signedUrl ?? null;
     }
-
-    const { data: signed, error: signedError } = await admin.storage
-      .from('responder-documents')
-      .createSignedUrl(meta.path, 60 * 60);
-
-    if (signedError) logResponderAdminFailure(`storage.createSignedUrl.${type}`, id, signedError);
 
     documentViews.push({
       type,
-      status: meta.status,
-      fileName: meta.fileName,
-      uploadedAt: meta.uploadedAt,
-      uploaded: true,
-      reason: meta.reason,
-      url: signed?.signedUrl ?? null
+      required,
+      subtype: type === 'identity_proof' ? meta?.subtype ?? null : null,
+      uploaded: Boolean(meta),
+      status: meta?.status ?? 'pending',
+      fileName: meta?.fileName ?? '',
+      uploadedAt: meta?.uploadedAt ?? '',
+      reason: meta?.reason,
+      url
     });
   }
 
@@ -117,6 +116,8 @@ export default async function AdminResponderDetailPage({ params }: { params: { i
     lastSeenAt: responder.last_seen_at,
     rejectionReason: responder.rejection_reason,
     stationAddress: ambulance?.station_address ?? null,
+    requiredDocsUploaded: countRequiredDocuments(documents),
+    requiredDocsTotal: requiredDocumentTypes.length,
     documents: documentViews,
     trips: (trips ?? []).map((trip) => ({
       id: trip.id,

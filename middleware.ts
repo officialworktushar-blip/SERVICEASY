@@ -1,18 +1,16 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import {
+  isResponderPublicPath,
+  responderAccessRedirect,
+  responderHomePath,
+  responderPaths
+} from '@/lib/responder-access';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { ApprovalStatus, Database, UserRole } from '@/lib/supabase/types';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-
-const responderPublicPages = new Set(['/responder/login', '/responder/register']);
-const responderStatusPages = new Set([
-  '/responder/pending',
-  '/responder/rejected',
-  '/responder/suspended'
-]);
-const responderProfilePages = new Set(['/responder/profile']);
 
 type RoleData = {
   role: UserRole | null;
@@ -168,7 +166,7 @@ export async function middleware(request: NextRequest) {
     return withCookies(response);
   }
 
-  if (responderPublicPages.has(pathname)) {
+  if (isResponderPublicPath(pathname)) {
     if (user) {
       const { role, approvalStatus, error } = await loadRoleData(user.id);
       if (error) {
@@ -177,12 +175,13 @@ export async function middleware(request: NextRequest) {
           pathname,
           ...errorDetails(error)
         });
-      } else if (role === 'responder' && approvalStatus === 'approved') {
-        logAuthRedirect('responder_already_signed_in', { userId: user.id, pathname });
-        return redirectTo('/responder');
-      } else if (role === 'responder' && approvalStatus) {
-        logAuthRedirect('responder_pending_redirect', { userId: user.id, pathname, approvalStatus });
-        return redirectTo(`/responder/${approvalStatus}`);
+      } else if (role === 'responder') {
+        logAuthRedirect('responder_already_signed_in', {
+          userId: user.id,
+          pathname,
+          approvalStatus
+        });
+        return redirectTo(responderHomePath(approvalStatus));
       }
     }
     return withCookies(response);
@@ -190,7 +189,7 @@ export async function middleware(request: NextRequest) {
 
   if (!user) {
     logAuthRedirect('responder_missing_session', { pathname });
-    return redirectTo('/responder/login', pathname + request.nextUrl.search);
+    return redirectTo(responderPaths.login, pathname + request.nextUrl.search);
   }
 
   const { role, approvalStatus, error } = await loadRoleData(user.id);
@@ -200,7 +199,7 @@ export async function middleware(request: NextRequest) {
       pathname,
       ...(error ? errorDetails(error) : { message: 'No profile row found', code: null, details: null })
     });
-    return redirectTo('/responder/login', pathname + request.nextUrl.search);
+    return redirectTo(responderPaths.login, pathname + request.nextUrl.search);
   }
 
   if (role !== 'responder') {
@@ -208,25 +207,15 @@ export async function middleware(request: NextRequest) {
     return redirectTo('/unauthorized');
   }
 
-  const approval = approvalStatus ?? 'pending';
-
-  if (responderProfilePages.has(pathname)) return withCookies(response);
-
-  if (responderStatusPages.has(pathname)) {
-    if (approval === 'approved') {
-      logAuthRedirect('responder_approved_on_status_page', { userId: user.id, pathname });
-      return redirectTo('/responder');
-    }
-    if (pathname !== `/responder/${approval}`) {
-      logAuthRedirect('responder_wrong_status_page', { userId: user.id, pathname, approval });
-      return redirectTo(`/responder/${approval}`);
-    }
-    return withCookies(response);
-  }
-
-  if (approval !== 'approved') {
-    logAuthRedirect('responder_not_approved', { userId: user.id, pathname, approval });
-    return redirectTo(`/responder/${approval}`);
+  const accessRedirect = responderAccessRedirect(pathname, approvalStatus);
+  if (accessRedirect) {
+    logAuthRedirect('responder_access_redirect', {
+      userId: user.id,
+      pathname,
+      approvalStatus,
+      redirectTo: accessRedirect
+    });
+    return redirectTo(accessRedirect);
   }
 
   return withCookies(response);

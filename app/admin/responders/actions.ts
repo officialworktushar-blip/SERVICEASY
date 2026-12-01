@@ -7,8 +7,9 @@ import { requireAdmin } from '@/lib/auth';
 import type { ApprovalStatus } from '@/lib/enums';
 import {
   cleanDocumentMeta,
+  hasAllRequiredDocuments,
   parseResponderDocuments,
-  responderDocumentTypes,
+  requiredDocumentTypes,
   type ResponderDocumentType
 } from '@/lib/responder-documents';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -50,7 +51,7 @@ function revalidateResponder(responderId: string) {
 }
 
 function verificationStatus(documents: ReturnType<typeof parseResponderDocuments>) {
-  const statuses = responderDocumentTypes.map((type) => documents[type]?.status ?? 'pending');
+  const statuses = requiredDocumentTypes.map((type) => documents[type]?.status ?? 'pending');
   if (statuses.includes('rejected')) return 'rejected';
   if (statuses.every((status) => status === 'verified')) return 'verified';
   return 'pending';
@@ -95,6 +96,19 @@ async function runModeration({
   }
 
   const documents = parseResponderDocuments(responder.documents);
+
+  if (action === 'approve' && !hasAllRequiredDocuments(documents)) {
+    logResponderAdminFailure(
+      'responders.approve.documents',
+      responderId,
+      new Error('Required documents missing before approval')
+    );
+    return {
+      ok: false,
+      error: 'Driving Licence and Identity Proof (Aadhaar or PAN) are required before approval.'
+    };
+  }
+
   const now = new Date().toISOString();
   const update: Database['public']['Tables']['responders']['Update'] = {
     status: 'offline',

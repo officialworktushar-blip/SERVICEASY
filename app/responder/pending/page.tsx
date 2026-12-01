@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { ResponderStatusScreen } from '@/components/auth/responder-status-screen';
 import { getCurrentUser, logAuthRedirect } from '@/lib/auth';
+import { responderHomePath } from '@/lib/responder-access';
 import { defaultSettings, getAppSettings } from '@/lib/settings';
 
 export const metadata = { title: 'Approval pending' };
@@ -19,7 +20,7 @@ export default async function ResponderPendingPage() {
 
   const status = context.responder?.approval_status ?? 'pending';
   if (status === 'approved') redirect('/responder');
-  if (status !== 'pending') redirect(`/responder/${status}`);
+  if (status !== 'pending') redirect(responderHomePath(status));
 
   let supportPhone = defaultSettings.supportPhone;
   try {

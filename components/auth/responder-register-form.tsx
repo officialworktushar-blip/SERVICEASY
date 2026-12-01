@@ -84,7 +84,7 @@ export function ResponderRegisterForm({ categories }: { categories: Category[] }
         return;
       }
 
-      router.push(data.redirectTo || '/responder/pending');
+      router.push(data.redirectTo || '/responder/profile');
       router.refresh();
     } catch {
       setError('Unable to reach the server. Check your connection and try again.');

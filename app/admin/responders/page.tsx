@@ -4,7 +4,10 @@ import {
   type ResponderListItem
 } from '@/components/admin/responders-manager';
 import { requireAdmin } from '@/lib/auth';
-import { parseResponderDocuments, responderDocumentTypes } from '@/lib/responder-documents';
+import {
+  countRequiredDocuments,
+  parseResponderDocuments
+} from '@/lib/responder-documents';
 import { approvalStatusValues } from '@/lib/enums';
 import { createAdminClient } from '@/lib/supabase/admin';
 
@@ -85,7 +88,7 @@ export default async function AdminRespondersPage({
       status: row.status,
       registeredAt: row.created_at,
       lastSeenAt: row.last_seen_at,
-      documentCount: responderDocumentTypes.filter((type) => Boolean(documents[type])).length
+      requiredDocsUploaded: countRequiredDocuments(documents)
     };
   });
 

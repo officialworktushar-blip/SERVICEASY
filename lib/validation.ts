@@ -7,6 +7,11 @@ import {
   responderStatusValues,
   userRoleValues
 } from '@/lib/enums';
+import {
+  documentExtensionForMimeType,
+  identityProofSubtypeValues,
+  responderDocumentTypes
+} from '@/lib/responder-documents';
 
 export const approvalStatusSchema = z.enum(approvalStatusValues);
 export const responderStatusSchema = z.enum(responderStatusValues);
@@ -231,7 +236,21 @@ export const ambulanceToggleSchema = z.object({
   isActive: z.boolean()
 });
 
-export const documentTypeSchema = z.enum(['license', 'rc', 'permit', 'id']);
+export const documentTypeSchema = z.enum(responderDocumentTypes);
+
+const documentExtensions = [...new Set(
+  (['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const)
+    .map(documentExtensionForMimeType)
+    .filter((ext): ext is string => Boolean(ext))
+)].join('|');
+
+const responderDocumentPathSchema = z
+  .string()
+  .trim()
+  .regex(
+    new RegExp(`^[0-9a-f-]{36}/(${responderDocumentTypes.join('|')})-\\d+\\.(${documentExtensions})$`),
+    'Invalid upload path'
+  );
 
 export const responderIdSchema = z.object({
   responderId: z.string().uuid()
@@ -241,17 +260,17 @@ export const responderRejectionSchema = responderIdSchema.extend({
   reason: z.string().trim().min(3).max(300)
 });
 
-export const responderDocumentUploadSchema = z.object({
-  documentType: documentTypeSchema,
-  path: z
-    .string()
-    .trim()
-    .regex(
-      /^[0-9a-f-]{36}\/(license|rc|permit|id)\/[A-Za-z0-9._-]+$/,
-      'Invalid upload path'
-    ),
-  fileName: z.string().trim().min(1).max(200)
-});
+export const responderDocumentUploadSchema = z
+  .object({
+    documentType: documentTypeSchema,
+    subtype: z.enum(identityProofSubtypeValues).optional(),
+    path: responderDocumentPathSchema,
+    fileName: z.string().trim().min(1).max(200)
+  })
+  .refine((value) => value.documentType !== 'identity_proof' || Boolean(value.subtype), {
+    path: ['subtype'],
+    message: 'Select Aadhaar Card or PAN Card'
+  });
 
 export const documentVerificationSchema = z
   .object({
@@ -264,6 +283,23 @@ export const documentVerificationSchema = z
     path: ['reason'],
     message: 'Enter a rejection reason'
   });
+
+export const responderProfileUpdateSchema = z.object({
+  fullName: z.string().trim().min(2, 'Enter your full name').max(80, 'Name is too long'),
+  phone: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+    phoneSchema.nullable()
+  ),
+  vehicleNumber: z
+    .string()
+    .trim()
+    .min(4, 'Enter a valid vehicle number')
+    .max(30, 'Vehicle number is too long'),
+  licenseNo: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+    z.string().trim().min(3, 'Enter a valid license number').max(40, 'License number is too long').nullable()
+  )
+});
 
 export const paymentOrderCreateSchema = z.object({
   trackingToken: trackingTokenSchema

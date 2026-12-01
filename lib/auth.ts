@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { responderHomePath } from '@/lib/responder-access';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import type {
@@ -125,8 +126,7 @@ export function getRoleRedirect(context: AuthContext): string {
   if (context.profile.role === 'admin') return '/admin';
 
   if (context.profile.role === 'responder') {
-    const approval = context.responder?.approval_status ?? 'pending';
-    return approval === 'approved' ? '/responder' : `/responder/${approval}`;
+    return responderHomePath(context.responder?.approval_status);
   }
 
   return '/';
@@ -201,7 +201,7 @@ export async function requireResponder(): Promise<AuthContext> {
   const approval = context.responder?.approval_status ?? 'pending';
   if (approval !== 'approved') {
     logAuthRedirect('responder_not_approved', { userId: context.user.id, approval });
-    redirect(`/responder/${approval}`);
+    redirect(responderHomePath(approval));
   }
 
   return context;

@@ -64,11 +64,15 @@ export function ResponderStatusScreen({
             Support: {supportPhone}
           </a>
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <Button asChild variant="outline">
-              <Link href="/responder/profile">Manage documents</Link>
-            </Button>
+            {status !== 'suspended' && (
+              <Button asChild variant={status === 'pending' ? 'default' : 'outline'}>
+                <Link href={status === 'pending' ? '/responder/profile#documents' : '/responder/profile'}>
+                  {status === 'pending' ? 'Complete your profile' : 'Manage documents'}
+                </Link>
+              </Button>
+            )}
             <form action={logoutAction}>
-              <Button type="submit" variant="default">
+              <Button type="submit" variant={status === 'pending' ? 'outline' : 'default'}>
                 Logout
               </Button>
             </form>

@@ -108,7 +108,7 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({
-    redirectTo: data.session ? '/responder/pending' : null,
+    redirectTo: data.session ? '/responder/profile' : null,
     emailConfirmationRequired: !data.session
   });
 }

@@ -34,6 +34,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
+import { requiredDocumentTypes } from '@/lib/responder-documents';
 import { approvalStatusValues } from '@/lib/enums';
 import { errorFieldValue } from '@/lib/error-fields';
 import type { ApprovalStatus, ResponderStatus } from '@/lib/supabase/types';
@@ -50,7 +51,7 @@ export type ResponderListItem = {
   status: ResponderStatus;
   registeredAt: string;
   lastSeenAt: string | null;
-  documentCount: number;
+  requiredDocsUploaded: number;
 };
 
 type ResponderTab = 'all' | ApprovalStatus;
@@ -172,23 +173,41 @@ export function RespondersManager({
 
   function actionButtons(responder: ResponderListItem) {
     const busy = (action: ModerationAction) => pendingKey === `${responder.id}:${action}`;
+    const canApprove = responder.requiredDocsUploaded >= requiredDocumentTypes.length;
     if (responder.approvalStatus === 'pending') {
       return (
-        <div className="flex justify-end gap-2">
-          <Button type="button" size="sm" onClick={() => runAction(responder, 'approve')}>
-            {busy('approve') ? 'Approving…' : 'Approve'}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="emergency"
-            onClick={() => {
-              setRejectTarget(responder);
-              setRejectReason('');
-            }}
-          >
-            Reject
-          </Button>
+        <div className="flex flex-col items-end gap-1">
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              disabled={!canApprove || pendingKey !== null}
+              title={
+                canApprove
+                  ? undefined
+                  : 'Driving Licence and Identity Proof (Aadhaar or PAN) are required before approval.'
+              }
+              onClick={() => runAction(responder, 'approve')}
+            >
+              {busy('approve') ? 'Approving…' : 'Approve'}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="emergency"
+              onClick={() => {
+                setRejectTarget(responder);
+                setRejectReason('');
+              }}
+            >
+              Reject
+            </Button>
+          </div>
+          {!canApprove && (
+            <p className="max-w-56 text-right text-xs text-navy-400">
+              Upload Driving Licence and Identity Proof to approve.
+            </p>
+          )}
         </div>
       );
     }
@@ -238,7 +257,7 @@ export function RespondersManager({
                 <TableCell><Badge variant={approvalVariant[row.approvalStatus]}>{titleCase(row.approvalStatus)}</Badge></TableCell>
                 <TableCell><Badge variant="secondary">{titleCase(row.status)}</Badge></TableCell>
                 <TableCell className="text-xs text-navy-400">{new Date(row.registeredAt).toLocaleDateString()}</TableCell>
-                <TableCell><Badge variant={row.documentCount > 0 ? 'default' : 'secondary'}>{row.documentCount}/4</Badge></TableCell>
+                <TableCell><Badge variant="secondary">Docs {row.requiredDocsUploaded}/2</Badge></TableCell>
                 <TableCell>
                   <div className="flex items-center justify-end gap-2">
                     {actionButtons(row)}

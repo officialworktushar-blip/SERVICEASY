@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { ResponderStatusScreen } from '@/components/auth/responder-status-screen';
 import { getCurrentUser, logAuthRedirect } from '@/lib/auth';
+import { responderHomePath } from '@/lib/responder-access';
 import { defaultSettings, getAppSettings } from '@/lib/settings';
 
 export const metadata = { title: 'Account suspended' };
@@ -19,7 +20,7 @@ export default async function ResponderSuspendedPage() {
 
   const status = context.responder?.approval_status ?? 'pending';
   if (status === 'approved') redirect('/responder');
-  if (status !== 'suspended') redirect(`/responder/${status}`);
+  if (status !== 'suspended') redirect(responderHomePath(status));
 
   let supportPhone = defaultSettings.supportPhone;
   try {
