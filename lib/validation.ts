@@ -233,16 +233,13 @@ export const ambulanceToggleSchema = z.object({
 
 export const documentTypeSchema = z.enum(['license', 'rc', 'permit', 'id']);
 
-export const responderModerationSchema = z
-  .object({
-    id: z.string().uuid(),
-    action: z.enum(['approve', 'reject', 'suspend', 'reactivate']),
-    reason: z.string().trim().min(3).max(300).optional()
-  })
-  .refine((value) => value.action !== 'reject' || Boolean(value.reason), {
-    path: ['reason'],
-    message: 'Enter a rejection reason'
-  });
+export const responderIdSchema = z.object({
+  responderId: z.string().uuid()
+});
+
+export const responderRejectionSchema = responderIdSchema.extend({
+  reason: z.string().trim().min(3).max(300)
+});
 
 export const responderDocumentUploadSchema = z.object({
   documentType: documentTypeSchema,

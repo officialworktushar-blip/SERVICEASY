@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { z } from 'zod';
@@ -6,23 +7,37 @@ import {
   type ResponderDetailData,
   type ResponderDocumentView
 } from '@/components/admin/responder-detail';
-import { requireAdmin } from '@/lib/auth';
+import { ErrorState, PageHeader } from '@/components/shared/state';
+import { getResponderById, logResponderAdminFailure } from '@/lib/admin/responders';
 import { approvalStatusValues } from '@/lib/enums';
 import {
   parseResponderDocuments,
   responderDocumentLabels,
   responderDocumentTypes
 } from '@/lib/responder-documents';
-import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import type { Database } from '@/lib/supabase/types';
 
 export const metadata: Metadata = { title: 'Responder detail' };
+export const dynamic = 'force-dynamic';
 
 const uuidSchema = z.string().uuid();
 const responderTabValues = ['all', ...approvalStatusValues] as const;
 const statusTabSchema = z.enum(responderTabValues);
 
+function DatabaseErrorCard() {
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Responder detail" description="Review and moderate a responder application." />
+      <ErrorState
+        title="Could not load responder"
+        description="The database could not be reached. Check Vercel Logs for the exact error, then retry."
+      />
+    </div>
+  );
+}
+
 export default async function AdminResponderDetailPage({ params }: { params: { id: string } }) {
-  await requireAdmin();
   const idResult = uuidSchema.safeParse(params.id);
   if (!idResult.success) {
     const tab = statusTabSchema.safeParse(params.id);
@@ -30,33 +45,30 @@ export default async function AdminResponderDetailPage({ params }: { params: { i
   }
 
   const id = idResult.data;
-  const supabase = createClient();
-  const { data: responder, error: responderError } = await supabase.from('responders').select('*').eq('id', id).maybeSingle();
-  if (responderError) {
-    console.error('[admin/responders/[id]] failed to load responder', { id, error: responderError });
-    notFound();
+  const loaded = await getResponderById(id);
+  if (!loaded.ok) {
+    if (loaded.reason === 'not_found') notFound();
+    return <DatabaseErrorCard />;
   }
-  if (!responder) notFound();
 
-  const [profileResult, categoryResult, tripsResult] = await Promise.all([
-    supabase.from('profiles').select('id, full_name, phone').eq('id', responder.profile_id).maybeSingle(),
-    responder.category_id
-      ? supabase.from('ambulance_categories').select('id, name').eq('id', responder.category_id).maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-    supabase
-      .from('bookings')
-      .select('id, status, created_at, pickup_address, distance_km, estimated_fare')
-      .eq('assigned_responder_id', id)
-      .order('created_at', { ascending: false })
-      .limit(50)
-  ]);
-  if (profileResult.error) console.error('[admin/responders/[id]] failed to load profile', profileResult.error);
-  if (categoryResult.error) console.error('[admin/responders/[id]] failed to load category', categoryResult.error);
-  if (tripsResult.error) console.error('[admin/responders/[id]] failed to load trips', tripsResult.error);
+  const { responder, profile, email, category, ambulance } = loaded.data;
 
-  const profile = profileResult.data;
-  const category = categoryResult.data;
-  const tripRows = tripsResult.data;
+  let admin: SupabaseClient<Database>;
+  try {
+    admin = createAdminClient();
+  } catch (error) {
+    logResponderAdminFailure('admin.createClient', id, error);
+    return <DatabaseErrorCard />;
+  }
+
+  const { data: trips, error: tripsError } = await admin
+    .from('bookings')
+    .select('id, status, created_at, pickup_address, distance_km, estimated_fare')
+    .eq('assigned_responder_id', id)
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  if (tripsError) logResponderAdminFailure('bookings.select', id, tripsError);
 
   const documents = parseResponderDocuments(responder.documents);
   const documentViews: ResponderDocumentView[] = [];
@@ -75,10 +87,11 @@ export default async function AdminResponderDetailPage({ params }: { params: { i
       continue;
     }
 
-    const { data: signed, error: signedError } = await supabase.storage
+    const { data: signed, error: signedError } = await admin.storage
       .from('responder-documents')
       .createSignedUrl(meta.path, 60 * 60);
-    if (signedError) console.error('[admin/responders/[id]] failed to sign document', { id, type, error: signedError });
+
+    if (signedError) logResponderAdminFailure(`storage.createSignedUrl.${type}`, id, signedError);
 
     documentViews.push({
       type,
@@ -93,18 +106,19 @@ export default async function AdminResponderDetailPage({ params }: { params: { i
 
   const data: ResponderDetailData = {
     id: responder.id,
-    fullName: profile?.full_name || 'Responder',
+    fullName: profile?.full_name?.trim() || 'Responder',
     phone: profile?.phone ?? null,
-    email: null,
-    vehicleNumber: responder.vehicle_number,
-    licenseNo: responder.license_no,
+    email,
+    vehicleNumber: responder.vehicle_number || ambulance?.vehicle_number || 'Not provided',
     categoryName: category?.name ?? null,
+    licenseNo: responder.license_no,
     approvalStatus: responder.approval_status,
     currentStatus: responder.status,
     lastSeenAt: responder.last_seen_at,
-    rejectionReason: responder.rejection_reason ?? null,
+    rejectionReason: responder.rejection_reason,
+    stationAddress: ambulance?.station_address ?? null,
     documents: documentViews,
-    trips: (tripRows ?? []).map((trip) => ({
+    trips: (trips ?? []).map((trip) => ({
       id: trip.id,
       status: trip.status,
       createdAt: trip.created_at,

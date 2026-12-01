@@ -3,11 +3,17 @@
 import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Eye, Search } from 'lucide-react';
-import { moderateResponderAction } from '@/app/admin/responders/actions';
+import { Search } from 'lucide-react';
+import {
+  approveResponderAction,
+  reactivateResponderAction,
+  rejectResponderAction,
+  suspendResponderAction,
+  type ResponderActionResult
+} from '@/app/admin/responders/actions';
 import { ErrorState, PageHeader } from '@/components/shared/state';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -28,8 +34,10 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/toast';
+import { approvalStatusValues } from '@/lib/enums';
+import { errorFieldValue } from '@/lib/error-fields';
 import type { ApprovalStatus, ResponderStatus } from '@/lib/supabase/types';
-import { titleCase } from '@/lib/utils';
+import { cn, titleCase } from '@/lib/utils';
 
 export type ResponderListItem = {
   id: string;
@@ -46,8 +54,9 @@ export type ResponderListItem = {
 };
 
 type ResponderTab = 'all' | ApprovalStatus;
+type ModerationAction = 'approve' | 'reject' | 'suspend' | 'reactivate';
 
-const tabs: ResponderTab[] = ['all', 'pending', 'approved', 'suspended', 'rejected'];
+const tabs: ResponderTab[] = ['all', ...approvalStatusValues];
 
 const approvalVariant: Record<ApprovalStatus, 'warning' | 'success' | 'secondary' | 'emergency'> = {
   pending: 'warning',
@@ -80,7 +89,13 @@ export function RespondersManager({
   const [, startTransition] = useTransition();
 
   const counts = useMemo(() => {
-    const result: Record<ResponderTab, number> = { all: responders.length, pending: 0, approved: 0, suspended: 0, rejected: 0 };
+    const result: Record<ResponderTab, number> = {
+      all: responders.length,
+      pending: 0,
+      approved: 0,
+      suspended: 0,
+      rejected: 0
+    };
     responders.forEach((responder) => {
       result[responder.approvalStatus] += 1;
     });
@@ -107,28 +122,34 @@ export function RespondersManager({
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
 
-  function runAction(responderId: string, action: 'approve' | 'reject' | 'suspend' | 'reactivate', reason?: string) {
+  function runAction(responder: ResponderListItem, action: ModerationAction, reason?: string) {
+    const responderId = responder.id;
     const key = `${responderId}:${action}`;
     setPendingKey(key);
-    const form = new FormData();
-    form.set('id', responderId);
-    form.set('action', action);
-    if (reason) form.set('reason', reason);
+
     startTransition(async () => {
       try {
-        const result = await moderateResponderAction(form);
+        let result: ResponderActionResult;
+        if (action === 'approve') result = await approveResponderAction(responderId);
+        else if (action === 'reject') result = await rejectResponderAction(responderId, reason ?? '');
+        else if (action === 'suspend') result = await suspendResponderAction(responderId);
+        else result = await reactivateResponderAction(responderId);
+
         if (!result.ok) {
-          toast({ title: 'Action failed', description: result.error || 'Could not update responder.', variant: 'error' });
+          toast({ title: 'Action failed', description: result.error, variant: 'error' });
           return;
         }
-        if (result.auditWarning) {
-          toast({ title: 'Updated with warning', description: result.message, variant: 'default' });
-        } else {
-          toast({ title: 'Responder updated', description: result.message, variant: 'success' });
-        }
+        toast({ title: 'Responder updated', description: result.message, variant: 'success' });
         router.refresh();
       } catch (err) {
-        console.error('[admin/responders] action failed', err);
+        console.error('[admin/responders] client action failed', {
+          step: 'client',
+          id: responderId,
+          message: err instanceof Error ? err.message : String(err),
+          code: errorFieldValue(err, 'code'),
+          details: errorFieldValue(err, 'details'),
+          hint: errorFieldValue(err, 'hint')
+        });
         toast({ title: 'Action failed', description: 'Could not update responder.', variant: 'error' });
       } finally {
         setPendingKey(null);
@@ -137,22 +158,35 @@ export function RespondersManager({
   }
 
   function submitReject() {
-    if (!rejectTarget || rejectReason.trim().length < 3) return;
-    runAction(rejectTarget.id, 'reject', rejectReason.trim());
+    if (!rejectTarget) return;
+    const reason = rejectReason.trim();
+    if (reason.length < 3) {
+      toast({ title: 'Action failed', description: 'Enter a rejection reason', variant: 'error' });
+      return;
+    }
+    const responder = rejectTarget;
     setRejectTarget(null);
     setRejectReason('');
+    runAction(responder, 'reject', reason);
   }
 
   function actionButtons(responder: ResponderListItem) {
-    const busy = (action: string) => pendingKey === `${responder.id}:${action}`;
-    const anyBusy = pendingKey?.startsWith(`${responder.id}:`) ?? false;
+    const busy = (action: ModerationAction) => pendingKey === `${responder.id}:${action}`;
     if (responder.approvalStatus === 'pending') {
       return (
         <div className="flex justify-end gap-2">
-          <Button size="sm" disabled={anyBusy} onClick={() => runAction(responder.id, 'approve')}>
+          <Button type="button" size="sm" onClick={() => runAction(responder, 'approve')}>
             {busy('approve') ? 'Approving…' : 'Approve'}
           </Button>
-          <Button size="sm" variant="emergency" disabled={anyBusy} onClick={() => { setRejectTarget(responder); setRejectReason(''); }}>
+          <Button
+            type="button"
+            size="sm"
+            variant="emergency"
+            onClick={() => {
+              setRejectTarget(responder);
+              setRejectReason('');
+            }}
+          >
             Reject
           </Button>
         </div>
@@ -160,13 +194,13 @@ export function RespondersManager({
     }
     if (responder.approvalStatus === 'approved') {
       return (
-        <Button size="sm" variant="outline" disabled={anyBusy} onClick={() => runAction(responder.id, 'suspend')}>
+        <Button type="button" size="sm" variant="outline" onClick={() => runAction(responder, 'suspend')}>
           {busy('suspend') ? 'Suspending…' : 'Suspend'}
         </Button>
       );
     }
     return (
-      <Button size="sm" disabled={anyBusy} onClick={() => runAction(responder.id, 'reactivate')}>
+      <Button type="button" size="sm" onClick={() => runAction(responder, 'reactivate')}>
         {busy('reactivate') ? 'Updating…' : 'Reactivate/Approve'}
       </Button>
     );
@@ -190,29 +224,31 @@ export function RespondersManager({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((responder) => (
-              <TableRow key={responder.id}>
+            {rows.map((row) => (
+              <TableRow key={row.id}>
                 <TableCell>
-                  <span className="block font-semibold">{responder.fullName}</span>
-                  <span className="block text-xs text-navy-400">{responder.email ?? 'Not provided'}</span>
+                  <span className="block font-semibold">{row.fullName}</span>
+                  <span className="block text-xs text-navy-400">{row.email ?? 'Not provided'}</span>
                 </TableCell>
-                <TableCell className="text-sm">{responder.phone ?? 'Not provided'}</TableCell>
+                <TableCell className="text-sm">{row.phone ?? 'Not provided'}</TableCell>
                 <TableCell>
-                  <span className="block">{responder.vehicleNumber}</span>
-                  <span className="block text-xs text-navy-400">{responder.categoryName || '—'}</span>
+                  <span className="block">{row.vehicleNumber}</span>
+                  <span className="block text-xs text-navy-400">{row.categoryName || '—'}</span>
                 </TableCell>
-                <TableCell><Badge variant={approvalVariant[responder.approvalStatus]}>{titleCase(responder.approvalStatus)}</Badge></TableCell>
-                <TableCell><Badge variant="secondary">{titleCase(responder.status)}</Badge></TableCell>
-                <TableCell className="text-xs text-navy-400">{new Date(responder.registeredAt).toLocaleDateString()}</TableCell>
-                <TableCell><Badge variant={responder.documentCount > 0 ? 'default' : 'secondary'}>{responder.documentCount}/4</Badge></TableCell>
+                <TableCell><Badge variant={approvalVariant[row.approvalStatus]}>{titleCase(row.approvalStatus)}</Badge></TableCell>
+                <TableCell><Badge variant="secondary">{titleCase(row.status)}</Badge></TableCell>
+                <TableCell className="text-xs text-navy-400">{new Date(row.registeredAt).toLocaleDateString()}</TableCell>
+                <TableCell><Badge variant={row.documentCount > 0 ? 'default' : 'secondary'}>{row.documentCount}/4</Badge></TableCell>
                 <TableCell>
                   <div className="flex items-center justify-end gap-2">
-                    {actionButtons(responder)}
-                    <Button asChild variant="ghost" size="sm">
-                      <Link href={`/admin/responders/${responder.id}`} aria-label={`View details for ${responder.fullName}`}>
-                        <Eye className="h-4 w-4" /> View details
-                      </Link>
-                    </Button>
+                    {actionButtons(row)}
+                    <Link
+                      href={`/admin/responders/${row.id}`}
+                      className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
+                      aria-label={`View details for ${row.fullName}`}
+                    >
+                      View details
+                    </Link>
                   </div>
                 </TableCell>
               </TableRow>
@@ -259,7 +295,7 @@ export function RespondersManager({
           <Textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Reason for rejection" rows={4} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => { setRejectTarget(null); setRejectReason(''); }}>Cancel</Button>
-            <Button type="button" variant="emergency" disabled={rejectReason.trim().length < 3 || Boolean(pendingKey)} onClick={submitReject}>
+            <Button type="button" variant="emergency" onClick={submitReject}>
               {pendingKey ? 'Saving…' : 'Confirm reject'}
             </Button>
           </DialogFooter>
