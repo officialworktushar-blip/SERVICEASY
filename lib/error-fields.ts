@@ -1,10 +1,12 @@
-export type ErrorDetailField = 'message' | 'code' | 'details' | 'hint';
+export type ErrorDetailField = 'message' | 'code' | 'details' | 'hint' | 'statusCode' | 'name';
 
 type ErrorLike = {
   message?: unknown;
   code?: unknown;
   details?: unknown;
   hint?: unknown;
+  statusCode?: unknown;
+  name?: unknown;
 };
 
 function hasErrorField(error: unknown, field: ErrorDetailField): error is ErrorLike {

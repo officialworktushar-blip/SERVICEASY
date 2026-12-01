@@ -5,9 +5,15 @@ import type { ActionResult } from '@/lib/action-result';
 import { requireRole } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import {
+  allowedDocumentMimeTypes,
   cleanDocumentMeta,
+  documentExtensionForMimeType,
+  documentFileExtension,
+  documentPath,
+  maxDocumentFileSize,
   parseResponderDocuments
 } from '@/lib/responder-documents';
+import { errorFieldValue } from '@/lib/error-fields';
 import {
   responderDocumentUploadSchema,
   responderProfileUpdateSchema,
@@ -124,36 +130,71 @@ export async function saveResponderProfileAction(input: {
   return { ok: true, message: 'Profile updated.' };
 }
 
+function logStorageFailure(step: string, context: Record<string, unknown>, error: unknown) {
+  console.error(`[responder/profile] ${step}`, {
+    bucket: 'responder-documents',
+    message: error instanceof Error ? error.message : String(error),
+    statusCode: errorFieldValue(error, 'statusCode'),
+    name: errorFieldValue(error, 'name'),
+    ...context
+  });
+}
+
 export async function saveResponderDocumentAction(formData: FormData): Promise<ActionResult> {
   const context = await requireRole('responder');
   const parsed = responderDocumentUploadSchema.safeParse({
     documentType: formData.get('documentType'),
-    subtype: formData.get('subtype') || undefined,
-    path: formData.get('path'),
-    fileName: formData.get('fileName')
+    subtype: formData.get('subtype') || undefined
   });
   if (!parsed.success) {
     return { ok: false, error: zodMessage(parsed.error), fieldErrors: zodFieldErrors(parsed.error) };
   }
 
   const values = parsed.data;
+  const fileEntry = formData.get('file');
+  if (!(fileEntry instanceof Blob)) {
+    return { ok: false, error: 'Choose a file to upload.' };
+  }
+  const file: File = fileEntry;
+
+  if (!allowedDocumentMimeTypes.includes(file.type)) {
+    return { ok: false, error: 'Upload a PDF, JPEG, PNG or WebP file.' };
+  }
+  if (file.size > maxDocumentFileSize) {
+    return { ok: false, error: 'Files must be 5 MB or smaller.' };
+  }
+  const extension = documentExtensionForMimeType(file.type);
+  const nameExtension = documentFileExtension(file.name);
+  if (!extension || !nameExtension) {
+    return { ok: false, error: 'The file extension is not supported.' };
+  }
+
   const { admin, responder, error: loadError } = await loadOwnResponder(context.user.id);
   if (loadError || !responder) return { ok: false, error: loadError ?? 'Responder profile not found.' };
 
-  if (!values.path.startsWith(`${responder.id}/`)) {
-    console.error('[responder/profile] rejected upload path outside responder folder', {
-      step: 'documents.path_check',
+  const documents = parseResponderDocuments(responder.documents);
+  const previous = documents[values.documentType];
+  const path = documentPath(context.user.id, values.documentType, extension);
+  const fileName = file.name.slice(0, 200) || `${values.documentType}.${extension}`;
+
+  const { error: uploadError } = await admin.storage
+    .from('responder-documents')
+    .upload(path, file, { contentType: file.type, upsert: false });
+
+  if (uploadError) {
+    logStorageFailure('storage.upload failed', {
+      step: 'storage.upload',
       userId: context.user.id,
       responderId: responder.id,
-      path: values.path
-    });
-    return { ok: false, error: 'Invalid upload path for this account.' };
+      documentType: values.documentType,
+      path
+    }, uploadError);
+    return { ok: false, error: 'Could not upload the file. Please try again.' };
   }
 
-  const documents = parseResponderDocuments(responder.documents);
   documents[values.documentType] = cleanDocumentMeta({
-    path: values.path,
-    fileName: values.fileName,
+    path,
+    fileName,
     uploadedAt: new Date().toISOString(),
     status: 'pending',
     subtype: values.documentType === 'identity_proof' ? values.subtype : undefined
@@ -177,6 +218,21 @@ export async function saveResponderDocumentAction(formData: FormData): Promise<A
     return { ok: false, error: 'Could not save the document record.' };
   }
 
+  if (previous?.path && previous.path !== path) {
+    const { error: removeError } = await admin.storage
+      .from('responder-documents')
+      .remove([previous.path]);
+    if (removeError) {
+      logStorageFailure('storage.remove failed', {
+        step: 'storage.remove',
+        userId: context.user.id,
+        responderId: responder.id,
+        documentType: values.documentType,
+        path: previous.path
+      }, removeError);
+    }
+  }
+
   const { error: auditError } = await admin.from('audit_logs').insert({
     admin_id: context.user.id,
     action: 'upload_document',
@@ -185,8 +241,8 @@ export async function saveResponderDocumentAction(formData: FormData): Promise<A
     changes: toJson({
       documentType: values.documentType,
       subtype: values.subtype ?? null,
-      fileName: values.fileName,
-      path: values.path
+      fileName,
+      path
     })
   });
   if (auditError) {
@@ -204,6 +260,7 @@ export async function saveResponderDocumentAction(formData: FormData): Promise<A
   }
 
   revalidatePath('/responder/profile');
+  revalidatePath('/admin/responders');
   revalidatePath(`/admin/responders/${responder.id}`);
   return { ok: true, message: 'Document uploaded. Verification is pending.' };
 }

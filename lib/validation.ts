@@ -8,7 +8,6 @@ import {
   userRoleValues
 } from '@/lib/enums';
 import {
-  documentExtensionForMimeType,
   identityProofSubtypeValues,
   responderDocumentTypes
 } from '@/lib/responder-documents';
@@ -238,20 +237,6 @@ export const ambulanceToggleSchema = z.object({
 
 export const documentTypeSchema = z.enum(responderDocumentTypes);
 
-const documentExtensions = [...new Set(
-  (['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const)
-    .map(documentExtensionForMimeType)
-    .filter((ext): ext is string => Boolean(ext))
-)].join('|');
-
-const responderDocumentPathSchema = z
-  .string()
-  .trim()
-  .regex(
-    new RegExp(`^[0-9a-f-]{36}/(${responderDocumentTypes.join('|')})-\\d+\\.(${documentExtensions})$`),
-    'Invalid upload path'
-  );
-
 export const responderIdSchema = z.object({
   responderId: z.string().uuid()
 });
@@ -263,9 +248,7 @@ export const responderRejectionSchema = responderIdSchema.extend({
 export const responderDocumentUploadSchema = z
   .object({
     documentType: documentTypeSchema,
-    subtype: z.enum(identityProofSubtypeValues).optional(),
-    path: responderDocumentPathSchema,
-    fileName: z.string().trim().min(1).max(200)
+    subtype: z.enum(identityProofSubtypeValues).optional()
   })
   .refine((value) => value.documentType !== 'identity_proof' || Boolean(value.subtype), {
     path: ['subtype'],

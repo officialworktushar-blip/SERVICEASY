@@ -39,6 +39,11 @@ const noIndexHeaders = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    serverActions: {
+      bodySizeLimit: '6mb'
+    }
+  },
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: '*.tile.openstreetmap.org' },

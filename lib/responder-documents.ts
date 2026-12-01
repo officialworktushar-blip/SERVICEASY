@@ -67,6 +67,28 @@ export function documentExtensionForMimeType(mimeType: string): string | null {
   }
 }
 
+/**
+ * Storage path for a responder document. The first folder MUST be the
+ * responder's profile id (profiles.id = responders.profile_id = auth.uid())
+ * because the responder_documents_owner_all storage policy keys on auth.uid().
+ */
+export function documentPath(
+  profileId: string,
+  type: ResponderDocumentType,
+  extension: string
+): string {
+  return `${profileId}/${type}-${Date.now()}.${extension}`;
+}
+
+const allowedPathExtensions = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp']);
+
+export function documentFileExtension(fileName: string): string | null {
+  const dot = fileName.lastIndexOf('.');
+  if (dot < 0) return null;
+  const ext = fileName.slice(dot + 1).toLowerCase();
+  return allowedPathExtensions.has(ext) ? ext : null;
+}
+
 export function isRequiredDocumentType(type: ResponderDocumentType): boolean {
   return requiredDocumentTypes.some((required) => required === type);
 }

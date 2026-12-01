@@ -20,11 +20,10 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select';
-import { createClient } from '@/lib/supabase/client';
-import { errorFieldValue } from '@/lib/error-fields';
 import {
   allowedDocumentMimeTypes,
   documentExtensionForMimeType,
+  documentFileExtension,
   identityProofSubtypeLabels,
   identityProofSubtypeValues,
   isRequiredDocumentType,
@@ -150,49 +149,16 @@ export function ResponderProfileForm({
     }
 
     const extension = documentExtensionForMimeType(file.type);
-    if (!extension) {
-      setError('Upload a PDF, JPEG, PNG or WebP file.');
+    if (!extension || !documentFileExtension(file.name)) {
+      setError('The file extension is not supported.');
       return;
     }
 
     setBusyType(type);
     try {
-      const supabase = createClient();
-      const {
-        data: { user }
-      } = await supabase.auth.getUser();
-      if (!mountedRef.current) return;
-      if (!user) {
-        setError('Your session expired. Sign in again.');
-        setBusyType(null);
-        return;
-      }
-
-      const path = `${responderId}/${type}-${Date.now()}.${extension}`;
-      const { error: uploadError } = await supabase.storage
-        .from('responder-documents')
-        .upload(path, file, { contentType: file.type, upsert: true });
-
-      if (!mountedRef.current) return;
-      if (uploadError) {
-        console.error('[responder/profile] document upload failed', {
-          step: 'storage.upload',
-          responderId,
-          documentType: type,
-          message: uploadError.message,
-          code: errorFieldValue(uploadError, 'code'),
-          details: errorFieldValue(uploadError, 'details'),
-          hint: errorFieldValue(uploadError, 'hint')
-        });
-        setError('Could not upload the file. Check the storage policy and try again.');
-        setBusyType(null);
-        return;
-      }
-
       const data = new FormData();
       data.set('documentType', type);
-      data.set('path', path);
-      data.set('fileName', file.name);
+      data.set('file', file);
       if (type === 'identity_proof') data.set('subtype', idSubtype);
 
       startTransition(async () => {
@@ -236,7 +202,7 @@ export function ResponderProfileForm({
       });
     } catch (err) {
       console.error('[responder/profile] document upload threw', {
-        step: 'storage.upload',
+        step: 'saveResponderDocumentAction',
         responderId,
         documentType: type,
         message: err instanceof Error ? err.message : String(err)
