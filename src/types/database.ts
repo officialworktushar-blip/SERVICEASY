@@ -1,20 +1,22 @@
-export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+import type {
+  ApprovalStatus,
+  BookingStatus,
+  PaymentStatus,
+  RequestStatus,
+  ResponderStatus,
+  UserRole
+} from '@/lib/enums';
 
-export type UserRole = 'customer' | 'responder' | 'admin';
-export type BookingStatus =
-  | 'pending_payment'
-  | 'searching'
-  | 'accepted'
-  | 'on_the_way'
-  | 'arrived'
-  | 'picked_up'
-  | 'completed'
-  | 'cancelled'
-  | 'no_ambulance_found';
-export type ResponderStatus = 'offline' | 'available' | 'busy';
-export type RequestStatus = 'sent' | 'accepted' | 'rejected' | 'expired' | 'cancelled';
-export type PaymentStatus = 'created' | 'paid' | 'failed' | 'refunded' | 'partially_refunded';
-export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
+export type {
+  ApprovalStatus,
+  BookingStatus,
+  PaymentStatus,
+  RequestStatus,
+  ResponderStatus,
+  UserRole
+} from '@/lib/enums';
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 export type DocumentsStatus = ApprovalStatus;
 
 export interface Database {

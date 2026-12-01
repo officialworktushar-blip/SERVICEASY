@@ -26,6 +26,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog';
+import { requestStatusValues, responderStatusValues } from '@/lib/enums';
 import { createClient } from '@/lib/supabase/client';
 import type { ResponderStatus } from '@/lib/supabase/types';
 import { cn, distanceLabel, formatCurrency } from '@/lib/utils';
@@ -58,7 +59,7 @@ const incomingRowSchema = z.object({
   id: z.string().uuid(),
   booking_id: z.string().uuid(),
   responder_id: z.string().uuid(),
-  status: z.enum(['sent', 'accepted', 'rejected', 'expired', 'cancelled']),
+  status: z.enum(requestStatusValues),
   distance_km: z.coerce.number().nonnegative(),
   sent_at: z.string(),
   expires_at: z.string().nullable()
@@ -66,11 +67,11 @@ const incomingRowSchema = z.object({
 
 const requestStatusSchema = z.object({
   id: z.string().uuid(),
-  status: z.enum(['sent', 'accepted', 'rejected', 'expired', 'cancelled'])
+  status: z.enum(requestStatusValues)
 });
 
 const responderStatusSchema = z.object({
-  status: z.enum(['offline', 'available', 'busy'])
+  status: z.enum(responderStatusValues)
 });
 
 const bookingPreviewSchema = z.object({

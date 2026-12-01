@@ -4,6 +4,11 @@ import { z } from 'zod';
 import { BookingTracker } from '@/components/track/booking-tracker';
 import { CallFallback } from '@/components/booking/call-fallback';
 import { PageHeader } from '@/components/shared/state';
+import {
+  bookingStatusValues,
+  paymentStatusValues,
+  responderStatusValues
+} from '@/lib/enums';
 import { defaultSettings, getAppSettings } from '@/lib/settings';
 import { createClient } from '@/lib/supabase/server';
 import { trackingTokenSchema } from '@/lib/validation';
@@ -14,17 +19,7 @@ export const dynamic = 'force-dynamic';
 const trackingSchema = z.object({
   id: z.string().uuid(),
   tracking_token: z.string(),
-  status: z.enum([
-    'pending_payment',
-    'searching',
-    'accepted',
-    'on_the_way',
-    'arrived',
-    'picked_up',
-    'completed',
-    'cancelled',
-    'no_ambulance_found'
-  ]),
+  status: z.enum(bookingStatusValues),
   customer_name: z.string(),
   category: z.object({
     name: z.string(),
@@ -59,12 +54,12 @@ const trackingSchema = z.object({
       name: z.string().nullable(),
       phone: z.string().nullable(),
       vehicle_number: z.string(),
-      status: z.enum(['offline', 'available', 'busy'])
+      status: z.enum(responderStatusValues)
     })
     .nullable(),
   payment: z
     .object({
-      status: z.enum(['created', 'paid', 'failed', 'refunded', 'partially_refunded']),
+      status: z.enum(paymentStatusValues),
       amount: z.coerce.number(),
       razorpay_payment_id: z.string().nullable(),
       created_at: z.string()

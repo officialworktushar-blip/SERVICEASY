@@ -5,12 +5,14 @@ import {
 } from '@/components/admin/responders-manager';
 import { requireAdmin } from '@/lib/auth';
 import { parseResponderDocuments, responderDocumentTypes } from '@/lib/responder-documents';
+import { approvalStatusValues } from '@/lib/enums';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export const metadata = { title: 'Responders' };
 export const dynamic = 'force-dynamic';
 
-const statusSchema = z.enum(['all', 'pending', 'approved', 'rejected', 'suspended']);
+const responderTabValues = ['all', ...approvalStatusValues] as const;
+const statusSchema = z.enum(responderTabValues);
 
 function errorText(error: { message?: string; code?: string } | null) {
   if (!error) return null;

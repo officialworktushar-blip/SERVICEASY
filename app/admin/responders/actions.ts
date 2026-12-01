@@ -11,7 +11,7 @@ import {
   type ResponderDocuments
 } from '@/lib/responder-documents';
 import { createClient } from '@/lib/supabase/server';
-import type { Json } from '@/lib/supabase/types';
+import type { Database, Json } from '@/lib/supabase/types';
 import { isJson } from '@/lib/utils';
 import {
   documentVerificationSchema,
@@ -66,19 +66,10 @@ export async function moderateResponderAction(formData: FormData): Promise<Actio
   if (!responder) return { ok: false, error: 'Responder not found.' };
 
   const documents = parseResponderDocuments(responder.documents);
-  let approvalStatus: 'approved' | 'rejected' | 'suspended';
+  let approvalStatus: Database['public']['Enums']['approval_status'];
   let message: string;
   const now = new Date().toISOString();
-  const update: {
-    approval_status: 'approved' | 'rejected' | 'suspended';
-    status: 'offline';
-    documents: Json;
-    rejection_reason?: string | null;
-    approved_at?: string | null;
-    rejected_at?: string | null;
-    approved_by?: string | null;
-  } = {
-    approval_status: 'pending',
+  const update: Database['public']['Tables']['responders']['Update'] = {
     status: 'offline',
     documents: asJson(documents)
   };
@@ -144,10 +135,12 @@ export async function moderateResponderAction(formData: FormData): Promise<Actio
       after: {
         approval_status: approvalStatus,
         status: 'offline',
-        rejection_reason: update.rejection_reason ?? responder.rejection_reason,
-        approved_at: update.approved_at ?? responder.approved_at,
-        rejected_at: update.rejected_at ?? responder.rejected_at,
-        approved_by: update.approved_by ?? responder.approved_by
+        rejection_reason: Object.prototype.hasOwnProperty.call(update, 'rejection_reason')
+          ? update.rejection_reason
+          : responder.rejection_reason,
+        approved_at: Object.prototype.hasOwnProperty.call(update, 'approved_at') ? update.approved_at : responder.approved_at,
+        rejected_at: Object.prototype.hasOwnProperty.call(update, 'rejected_at') ? update.rejected_at : responder.rejected_at,
+        approved_by: Object.prototype.hasOwnProperty.call(update, 'approved_by') ? update.approved_by : responder.approved_by
       }
     })
   });

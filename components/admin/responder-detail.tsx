@@ -190,7 +190,7 @@ export function ResponderDetail({ data }: { data: ResponderDetailData }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Badge variant={data.approvalStatus === 'approved' ? 'success' : data.approvalStatus === 'pending' ? 'warning' : 'secondary'}>
+          <Badge variant={data.approvalStatus === 'approved' ? 'success' : data.approvalStatus === 'pending' ? 'warning' : data.approvalStatus === 'rejected' ? 'emergency' : 'secondary'}>
             {titleCase(data.approvalStatus)}
           </Badge>
           <StatusBadge status={data.currentStatus} />

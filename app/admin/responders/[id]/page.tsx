@@ -7,6 +7,7 @@ import {
   type ResponderDocumentView
 } from '@/components/admin/responder-detail';
 import { requireAdmin } from '@/lib/auth';
+import { approvalStatusValues } from '@/lib/enums';
 import {
   parseResponderDocuments,
   responderDocumentLabels,
@@ -17,7 +18,8 @@ import { createClient } from '@/lib/supabase/server';
 export const metadata: Metadata = { title: 'Responder detail' };
 
 const uuidSchema = z.string().uuid();
-const statusTabSchema = z.enum(['all', 'pending', 'approved', 'rejected', 'suspended']);
+const responderTabValues = ['all', ...approvalStatusValues] as const;
+const statusTabSchema = z.enum(responderTabValues);
 
 export default async function AdminResponderDetailPage({ params }: { params: { id: string } }) {
   await requireAdmin();

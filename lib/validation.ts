@@ -1,4 +1,18 @@
 import { z } from 'zod';
+import {
+  approvalStatusValues,
+  bookingStatusValues,
+  paymentStatusValues,
+  requestStatusValues,
+  responderStatusValues,
+  userRoleValues
+} from '@/lib/enums';
+
+export const approvalStatusSchema = z.enum(approvalStatusValues);
+export const responderStatusSchema = z.enum(responderStatusValues);
+export const bookingStatusSchemaEnum = z.enum(bookingStatusValues);
+export const requestStatusSchema = z.enum(requestStatusValues);
+export const paymentStatusSchema = z.enum(paymentStatusValues);
 
 export const phoneSchema = z
   .string()
@@ -50,17 +64,7 @@ export const trackingTokenSchema = z
   .regex(/^[a-f0-9]{16,64}$/i, 'Invalid tracking token');
 
 export const bookingStatusSchema = z.object({
-  status: z.enum([
-    'pending_payment',
-    'searching',
-    'accepted',
-    'on_the_way',
-    'arrived',
-    'picked_up',
-    'completed',
-    'cancelled',
-    'no_ambulance_found'
-  ]),
+  status: bookingStatusSchemaEnum,
   reason: z.string().trim().max(300).optional()
 });
 
@@ -114,8 +118,8 @@ export const ambulanceSchema = z.object({
 });
 
 export const responderUpdateSchema = z.object({
-  approvalStatus: z.enum(['pending', 'approved', 'rejected', 'suspended']).optional(),
-  status: z.enum(['offline', 'available', 'busy']).optional(),
+  approvalStatus: approvalStatusSchema.optional(),
+  status: responderStatusSchema.optional(),
   licenseNo: z.string().trim().max(40).optional().nullable(),
   documents: z.record(z.string(), z.unknown()).optional(),
   categoryId: z.string().uuid().optional().nullable(),
@@ -442,7 +446,7 @@ export const loginSchema = z.object({
     .min(1, 'Enter your email address')
     .email('Enter a valid email address'),
   password: z.string().min(1, 'Enter your password'),
-  role: z.enum(['admin', 'responder', 'customer']).optional(),
+  role: z.enum(userRoleValues).optional(),
   next: z.string().optional()
 });
 

@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { MapView, type MapMarker } from '@/src/components/map';
+import { bookingStatusValues } from '@/lib/enums';
 import type { BookingStatus } from '@/lib/supabase/types';
 import { cn, distanceLabel, formatCurrency, formatDateTime, titleCase } from '@/lib/utils';
 
@@ -51,17 +52,7 @@ const nextStatus: Partial<Record<BookingStatus, { status: string; label: string 
 
 const tripStatusResultSchema = z.object({
   error: z.string().optional(),
-  status: z.enum([
-    'pending_payment',
-    'searching',
-    'accepted',
-    'on_the_way',
-    'arrived',
-    'picked_up',
-    'completed',
-    'cancelled',
-    'no_ambulance_found'
-  ]).optional()
+  status: z.enum(bookingStatusValues).optional()
 });
 
 export function TripView({ trip }: { trip: ResponderTrip }) {

@@ -11,11 +11,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { responderStatusValues } from '@/lib/enums';
 import { createClient } from '@/lib/supabase/client';
 import type { BookingStatus, ResponderStatus } from '@/lib/supabase/types';
 import { cn } from '@/lib/utils';
 
-const statusFilterSchema = z.enum(['all', 'available', 'busy', 'offline']);
+const statusFilterValues = ['all', ...responderStatusValues] as const;
+const statusFilterSchema = z.enum(statusFilterValues);
 
 type LiveLocation = {
   responder_id: string;
@@ -91,7 +93,7 @@ const locationRowSchema = z.object({
 
 const responderRowSchema = z.object({
   id: z.string().uuid(),
-  status: z.enum(['offline', 'available', 'busy'])
+  status: z.enum(responderStatusValues)
 });
 
 const assignResultSchema = z.object({

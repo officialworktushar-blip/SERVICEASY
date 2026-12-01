@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCurrentUser } from '@/lib/auth';
+import { requestStatusValues } from '@/lib/enums';
 import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +11,7 @@ const requestRowSchema = z.object({
   id: z.string().uuid(),
   booking_id: z.string().uuid(),
   responder_id: z.string().uuid(),
-  status: z.enum(['sent', 'accepted', 'rejected', 'expired', 'cancelled']),
+  status: z.enum(requestStatusValues),
   expires_at: z.string().nullable()
 });
 
