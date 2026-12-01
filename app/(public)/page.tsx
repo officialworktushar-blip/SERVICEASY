@@ -1,95 +1,122 @@
-import Link from 'next/link';
+import type { Metadata } from 'next';
 import {
-  Ambulance,
-  ArrowRight,
-  ArrowUpRight,
-  BookOpen,
-  Building2,
-  LifeBuoy,
-  Phone,
-  ShieldCheck,
-  type LucideIcon
-} from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+  AmbulanceTypes,
+  EmergencyGuidance,
+  Faq,
+  FinalCta,
+  HomeHero,
+  HospitalsPreview,
+  HowItWorks,
+  LiveMapPreview,
+  QuickStats,
+  ServiceAreas,
+  Testimonials,
+  WhyChoose
+} from '@/components/home';
+import { FALLBACK_CATEGORIES, type HomeCategory, type HomeHospital } from '@/components/home/home-data';
+import { SITE_CONFIG } from '@/lib/config';
 import { publicEnv } from '@/lib/env';
+import { createClient } from '@/lib/supabase/server';
 
-const resourceLinks: { href: string; label: string; detail: string; icon: LucideIcon }[] = [
-  { href: '/how-it-works', label: 'How it works', detail: 'Four clear steps from pin to pickup.', icon: BookOpen },
-  { href: '/ambulances', label: 'Ambulance types', detail: 'Find the right level of care.', icon: Ambulance },
-  { href: '/hospitals', label: 'Hospitals we cover', detail: 'See nearby facilities and coverage.', icon: Building2 },
-  { href: '/contact', label: 'Support 24/7', detail: 'Talk to a real person any time.', icon: LifeBuoy }
-];
+export const revalidate = 300;
 
-export default function HomePage() {
+export const metadata: Metadata = {
+  title: '24/7 Ambulance Booking & Live Tracking',
+  description:
+    'Book an ambulance in minutes with SERVICEASY. 24/7 dispatch, live GPS tracking, verified drivers, transparent pricing, and fast hospital transfers across Delhi NCR.',
+  openGraph: {
+    title: 'SERVICEASY – 24/7 Ambulance Booking & Live Tracking',
+    description:
+      'Fast, reliable ambulance support with live GPS tracking, verified responders, and transparent pricing.',
+    url: '/',
+    siteName: 'SERVICEASY',
+    type: 'website',
+    images: [{ url: '/logo.webp', width: 512, height: 512, alt: 'SERVICEASY logo' }]
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'SERVICEASY – 24/7 Ambulance Booking & Live Tracking',
+    description: 'Book an ambulance in minutes with live GPS tracking and verified responders.',
+    images: ['/logo.webp']
+  }
+};
+
+async function loadCategories(): Promise<HomeCategory[]> {
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('ambulance_categories')
+      .select('id, name, slug, description, icon, base_price, per_km_price, is_enquiry_only')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true });
+    if (error) {
+      console.error('Home categories load failed', error);
+      return FALLBACK_CATEGORIES;
+    }
+    if (!data || data.length === 0) return FALLBACK_CATEGORIES;
+    return data.map((row) => ({
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      description: row.description,
+      icon: row.icon,
+      base_price: Number(row.base_price ?? 0),
+      per_km_price: Number(row.per_km_price ?? 0),
+      is_enquiry_only: Boolean(row.is_enquiry_only)
+    }));
+  } catch (error) {
+    console.error('Home categories load failed', error);
+    return FALLBACK_CATEGORIES;
+  }
+}
+
+async function loadHospitals(): Promise<HomeHospital[]> {
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase
+      .from('hospitals')
+      .select('id, name, type, emergency_available, lat, lng, address')
+      .eq('is_active', true)
+      .order('name', { ascending: true })
+      .limit(6);
+    if (error) {
+      console.error('Home hospitals load failed', error);
+      return [];
+    }
+    return (data ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      type: row.type,
+      emergency_available: Boolean(row.emergency_available),
+      lat: Number(row.lat),
+      lng: Number(row.lng),
+      address: row.address
+    }));
+  } catch (error) {
+    console.error('Home hospitals load failed', error);
+    return [];
+  }
+}
+
+export default async function HomePage() {
+  const [categories, hospitals] = await Promise.all([loadCategories(), loadHospitals()]);
+  const supportPhone = publicEnv.supportPhone || SITE_CONFIG.supportPhone;
+
   return (
     <>
-      <section className="bg-gradient-to-br from-navy-900 via-navy to-navy-800 py-20 text-white">
-        <div className="container grid items-center gap-10 lg:grid-cols-2">
-          <div>
-            <Badge variant="emergency" className="mb-5 gap-1.5 px-3 py-1">
-              <ShieldCheck className="h-3.5 w-3.5" /> Available 24/7, every day
-            </Badge>
-            <h1 className="text-4xl font-extrabold italic leading-tight sm:text-5xl lg:text-6xl">
-              Help is on the way, <span className="text-emergency">fast.</span>
-            </h1>
-            <p className="mt-5 max-w-xl text-base text-navy-100 sm:text-lg">
-              Ambulance Support – Fast • Reliable • Always There. Book the right ambulance in minutes
-              and track it live from pickup to hospital.
-            </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Button asChild variant="emergency" size="lg">
-                <Link href="/book">
-                  Book Ambulance <ArrowRight className="h-5 w-5" />
-                </Link>
-              </Button>
-              <Button asChild size="lg" className="bg-white text-navy hover:bg-navy-50">
-                <a href={`tel:${publicEnv.supportPhone}`}>
-                  <Phone className="h-5 w-5 text-emergency" /> {publicEnv.supportPhone}
-                </a>
-              </Button>
-            </div>
-          </div>
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-8 backdrop-blur">
-            <p className="text-sm font-semibold uppercase tracking-widest text-emergency">SERVICEASY promise</p>
-            <ul className="mt-5 space-y-4">
-              {['Nearest verified responder dispatched', 'Live GPS tracking for your family', 'Transparent fare before you pay'].map(
-                (item) => (
-                  <li key={item} className="flex items-start gap-3 text-sm text-white">
-                    <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emergency" />
-                    {item}
-                  </li>
-                )
-              )}
-            </ul>
-          </div>
-        </div>
-      </section>
-      <section className="border-t border-navy-100 bg-surface/50 py-16">
-        <div className="container">
-          <div className="text-center">
-            <h2 className="text-2xl font-bold sm:text-3xl">Everything you need, in one place</h2>
-            <p className="mx-auto mt-3 max-w-2xl text-sm text-navy-500">
-              Understand the booking flow, compare ambulance types, find a hospital, or reach our support team before
-              you make a request.
-            </p>
-          </div>
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {resourceLinks.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="group rounded-xl border border-navy-100 bg-white p-5 transition hover:border-emergency-200 hover:shadow-card"
-              >
-                <item.icon className="h-6 w-6 text-emergency" />
-                <p className="mt-4 font-bold text-navy group-hover:text-emergency">{item.label}</p>
-                <p className="mt-1 text-xs text-navy-500">{item.detail}</p>
-                <ArrowUpRight className="mt-3 h-4 w-4 text-navy-300 transition group-hover:text-emergency" />
-              </Link>
-            ))}
-          </div>
-        </div>
-      </section>
+      <HomeHero />
+      <QuickStats />
+      <AmbulanceTypes categories={categories} />
+      <LiveMapPreview hospitals={hospitals} />
+      <HowItWorks />
+      <WhyChoose />
+      <HospitalsPreview hospitals={hospitals} />
+      <EmergencyGuidance />
+      <Testimonials />
+      <Faq />
+      <ServiceAreas />
+      <FinalCta />
+      <span className="sr-only">Support phone: {supportPhone}</span>
     </>
   );
 }

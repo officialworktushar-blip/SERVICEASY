@@ -18,12 +18,12 @@ const resumeSchema = z.object({
 export default async function BookPage({
   searchParams
 }: {
-  searchParams: { resume?: string | string[] };
+  searchParams: { resume?: string | string[]; category?: string | string[] };
 }) {
   const supabase = createClient();
   const { data: rows } = await supabase
     .from('ambulance_categories')
-    .select('id, name, description, icon, base_price, per_km_price, is_enquiry_only')
+    .select('id, name, slug, description, icon, base_price, per_km_price, is_enquiry_only')
     .eq('is_active', true)
     .order('sort_order', { ascending: true });
 
@@ -33,6 +33,7 @@ export default async function BookPage({
   } catch {}
 
   const rawResumeToken = Array.isArray(searchParams.resume) ? searchParams.resume[0] : searchParams.resume;
+  const rawCategory = Array.isArray(searchParams.category) ? searchParams.category[0] : searchParams.category;
   let resume: { token: string; amountInr: number; customerName: string } | null = null;
 
   if (rawResumeToken && trackingTokenSchema.safeParse(rawResumeToken).success) {
@@ -50,12 +51,18 @@ export default async function BookPage({
   const categories: BookingCategory[] = (rows ?? []).map((row) => ({
     id: row.id,
     name: row.name,
+    slug: row.slug,
     description: row.description,
     icon: row.icon,
     base_price: row.base_price,
     per_km_price: row.per_km_price,
     is_enquiry_only: row.is_enquiry_only
   }));
+
+  const initialCategoryId =
+    rawCategory && categories.length > 0
+      ? (categories.find((c) => c.id === rawCategory || c.slug === rawCategory)?.id ?? null)
+      : null;
 
   return (
     <main className="container py-6 sm:py-10">
@@ -64,6 +71,7 @@ export default async function BookPage({
         supportPhone={supportPhone}
         razorpayKeyId={publicEnv.razorpayKeyId}
         resume={resume}
+        initialCategoryId={initialCategoryId}
       />
     </main>
   );

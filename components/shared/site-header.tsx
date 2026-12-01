@@ -11,10 +11,10 @@ import { publicEnv } from '@/lib/env';
 import { cn } from '@/lib/utils';
 
 const links = [
-  { href: '/how-it-works', label: 'How it works' },
-  { href: '/ambulances', label: 'Ambulances' },
+  { href: '/#how-it-works', label: 'How it works' },
+  { href: '/#ambulances', label: 'Ambulances' },
   { href: '/hospitals', label: 'Hospitals' },
-  { href: '/about', label: 'About' },
+  { href: '/#faq', label: 'FAQ' },
   { href: '/contact', label: 'Contact' }
 ];
 

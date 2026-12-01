@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { z } from 'zod';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -87,12 +87,14 @@ export function BookingWizard({
   categories,
   supportPhone,
   razorpayKeyId,
-  resume
+  resume,
+  initialCategoryId
 }: {
   categories: BookingCategory[];
   supportPhone: string;
   razorpayKeyId: string;
   resume?: { token: string; amountInr: number; customerName: string } | null;
+  initialCategoryId?: string | null;
 }) {
   const [draft, setDraft] = useState<BookingDraft>(emptyBookingDraft);
   const [hydrated, setHydrated] = useState(false);
@@ -101,19 +103,24 @@ export function BookingWizard({
   const [bookingPending, startBooking] = useTransition();
   const pickupAddress = draft.pickup.address;
 
+  const initializedRef = useRef(false);
+
   useEffect(() => {
+    if (initializedRef.current) return;
+    initializedRef.current = true;
     const restored = restoreDraft();
-    setDraft(
-      resume
-        ? {
-            ...restored,
-            currentStep: 5,
-            trackingToken: resume.token
-          }
-        : restored
-    );
+    if (resume) {
+      setDraft({ ...restored, currentStep: 5, trackingToken: resume.token });
+    } else if (initialCategoryId && !restored.categoryId) {
+      const byId = categories.find((c) => c.id === initialCategoryId);
+      const bySlug = categories.find((c) => c.slug === initialCategoryId);
+      const resolved = byId?.id ?? bySlug?.id ?? null;
+      setDraft({ ...restored, categoryId: resolved ?? restored.categoryId });
+    } else {
+      setDraft(restored);
+    }
     setHydrated(true);
-  }, [resume]);
+  }, [categories, initialCategoryId, resume]);
 
   useEffect(() => {
     if (!hydrated) return;

@@ -5,7 +5,7 @@ import type { FareBreakdown } from '@/src/lib/fare';
 
 export type BookingCategory = Pick<
   AmbulanceCategory,
-  'id' | 'name' | 'description' | 'icon' | 'base_price' | 'per_km_price' | 'is_enquiry_only'
+  'id' | 'name' | 'slug' | 'description' | 'icon' | 'base_price' | 'per_km_price' | 'is_enquiry_only'
 >;
 
 const hospitalSchema = z.object({
