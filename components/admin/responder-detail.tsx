@@ -12,6 +12,7 @@ import { StatusBadge } from '@/components/shared/state';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/toast';
 import {
   Dialog,
   DialogContent,
@@ -93,6 +94,7 @@ export function ResponderDetail({ data }: { data: ResponderDetailData }) {
   const [reason, setReason] = useState('');
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const { toast } = useToast();
 
   function runModeration(action: 'approve' | 'reject' | 'suspend' | 'reactivate', rejectReason?: string) {
     setError(null);
@@ -104,13 +106,23 @@ export function ResponderDetail({ data }: { data: ResponderDetailData }) {
     startTransition(async () => {
       try {
         const result = await moderateResponderAction(form);
-        if (!result.ok) setError(result.error || 'Could not update the responder.');
-        else {
-          if (result.auditWarning && result.message) setError(result.message);
-          router.refresh();
+        if (!result.ok) {
+          const message = result.error || 'Could not update the responder.';
+          setError(message);
+          toast({ title: 'Action failed', description: message, variant: 'error' });
+          return;
         }
-      } catch {
+        if (result.auditWarning && result.message) {
+          setError(result.message);
+          toast({ title: 'Updated with warning', description: result.message, variant: 'default' });
+        } else {
+          toast({ title: 'Responder updated', description: result.message, variant: 'success' });
+        }
+        router.refresh();
+      } catch (err) {
+        console.error('[admin/responders/[id]] moderation failed', err);
         setError('Could not update the responder. Please try again.');
+        toast({ title: 'Action failed', description: 'Could not update the responder.', variant: 'error' });
       }
     });
   }
@@ -130,13 +142,23 @@ export function ResponderDetail({ data }: { data: ResponderDetailData }) {
     startTransition(async () => {
       try {
         const result = await verifyResponderDocumentAction(form);
-        if (!result.ok) setError(result.error || 'Could not update the document.');
-        else {
-          if (result.auditWarning && result.message) setError(result.message);
-          router.refresh();
+        if (!result.ok) {
+          const message = result.error || 'Could not update the document.';
+          setError(message);
+          toast({ title: 'Action failed', description: message, variant: 'error' });
+          return;
         }
-      } catch {
+        if (result.auditWarning && result.message) {
+          setError(result.message);
+          toast({ title: 'Updated with warning', description: result.message, variant: 'default' });
+        } else {
+          toast({ title: 'Document updated', description: result.message, variant: 'success' });
+        }
+        router.refresh();
+      } catch (err) {
+        console.error('[admin/responders/[id]] document action failed', err);
         setError('Could not update the document. Please try again.');
+        toast({ title: 'Action failed', description: 'Could not update the document.', variant: 'error' });
       }
     });
   }

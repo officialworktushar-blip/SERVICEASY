@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   RespondersManager,
   type ResponderListItem
@@ -9,12 +10,21 @@ import { createAdminClient } from '@/lib/supabase/admin';
 export const metadata = { title: 'Responders' };
 export const dynamic = 'force-dynamic';
 
+const statusSchema = z.enum(['all', 'pending', 'approved', 'rejected', 'suspended']);
+
 function errorText(error: { message?: string; code?: string } | null) {
   if (!error) return null;
   return [error.code, error.message].filter(Boolean).join(': ') || 'Unknown Supabase error.';
 }
 
-export default async function AdminRespondersPage() {
+export default async function AdminRespondersPage({
+  searchParams
+}: {
+  searchParams?: { status?: string | string[] };
+}) {
+  const rawStatus = Array.isArray(searchParams?.status) ? searchParams.status[0] : searchParams?.status;
+  const statusResult = statusSchema.safeParse(rawStatus);
+  const initialStatus = statusResult.success ? statusResult.data : 'all';
   await requireAdmin();
   const admin = createAdminClient();
 
@@ -77,5 +87,5 @@ export default async function AdminRespondersPage() {
     };
   });
 
-  return <RespondersManager responders={responders} />;
+  return <RespondersManager responders={responders} initialStatus={initialStatus} />;
 }

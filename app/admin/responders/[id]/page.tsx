@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { z } from 'zod';
 import {
   ResponderDetail,
   type ResponderDetailData,
@@ -15,26 +16,45 @@ import { createClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Responder detail' };
 
+const uuidSchema = z.string().uuid();
+const statusTabSchema = z.enum(['all', 'pending', 'approved', 'rejected', 'suspended']);
+
 export default async function AdminResponderDetailPage({ params }: { params: { id: string } }) {
   await requireAdmin();
-  if (!/^[0-9a-f-]{36}$/i.test(params.id)) notFound();
+  const idResult = uuidSchema.safeParse(params.id);
+  if (!idResult.success) {
+    const tab = statusTabSchema.safeParse(params.id);
+    redirect(tab.success && tab.data !== 'all' ? `/admin/responders?status=${tab.data}` : '/admin/responders');
+  }
 
+  const id = idResult.data;
   const supabase = createClient();
-  const { data: responder } = await supabase.from('responders').select('*').eq('id', params.id).maybeSingle();
+  const { data: responder, error: responderError } = await supabase.from('responders').select('*').eq('id', id).maybeSingle();
+  if (responderError) {
+    console.error('[admin/responders/[id]] failed to load responder', { id, error: responderError });
+    notFound();
+  }
   if (!responder) notFound();
 
-  const [{ data: profile }, { data: category }, { data: tripRows }] = await Promise.all([
+  const [profileResult, categoryResult, tripsResult] = await Promise.all([
     supabase.from('profiles').select('id, full_name, phone').eq('id', responder.profile_id).maybeSingle(),
     responder.category_id
       ? supabase.from('ambulance_categories').select('id, name').eq('id', responder.category_id).maybeSingle()
-      : Promise.resolve({ data: null }),
+      : Promise.resolve({ data: null, error: null }),
     supabase
       .from('bookings')
       .select('id, status, created_at, pickup_address, distance_km, estimated_fare')
-      .eq('assigned_responder_id', params.id)
+      .eq('assigned_responder_id', id)
       .order('created_at', { ascending: false })
       .limit(50)
   ]);
+  if (profileResult.error) console.error('[admin/responders/[id]] failed to load profile', profileResult.error);
+  if (categoryResult.error) console.error('[admin/responders/[id]] failed to load category', categoryResult.error);
+  if (tripsResult.error) console.error('[admin/responders/[id]] failed to load trips', tripsResult.error);
+
+  const profile = profileResult.data;
+  const category = categoryResult.data;
+  const tripRows = tripsResult.data;
 
   const documents = parseResponderDocuments(responder.documents);
   const documentViews: ResponderDocumentView[] = [];
@@ -53,9 +73,10 @@ export default async function AdminResponderDetailPage({ params }: { params: { i
       continue;
     }
 
-    const { data: signed } = await supabase.storage
+    const { data: signed, error: signedError } = await supabase.storage
       .from('responder-documents')
       .createSignedUrl(meta.path, 60 * 60);
+    if (signedError) console.error('[admin/responders/[id]] failed to sign document', { id, type, error: signedError });
 
     documentViews.push({
       type,

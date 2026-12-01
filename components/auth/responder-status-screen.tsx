@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Clock, PauseCircle, XCircle, type LucideIcon } from 'lucide-react';
+import { Clock, PauseCircle, Phone, XCircle, type LucideIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,9 +9,9 @@ type Status = 'pending' | 'rejected' | 'suspended';
 
 const content: Record<Status, { title: string; description: string; icon: LucideIcon; badge: string }> = {
   pending: {
-    title: 'Waiting for admin approval',
+    title: 'Your account is under review',
     description:
-      'Your responder account has been created. An administrator will review your details shortly. Come back after approval to start accepting trips.',
+      'We will activate your account after admin approval. You will be able to accept trips once your application is approved.',
     icon: Clock,
     badge: 'Under review'
   },
@@ -31,7 +31,15 @@ const content: Record<Status, { title: string; description: string; icon: Lucide
   }
 };
 
-export function ResponderStatusScreen({ status, email }: { status: Status; email?: string | null }) {
+export function ResponderStatusScreen({
+  status,
+  email,
+  supportPhone
+}: {
+  status: Status;
+  email?: string | null;
+  supportPhone: string;
+}) {
   const item = content[status];
   const Icon = item.icon;
 
@@ -40,24 +48,28 @@ export function ResponderStatusScreen({ status, email }: { status: Status; email
       <Card className="text-center">
         <CardHeader className="items-center">
           <span className="grid h-14 w-14 place-items-center rounded-full bg-emergency-50 text-emergency">
-            <Icon className="h-7 w-7" />
+            <Icon className="h-7 w-7" aria-hidden="true" />
           </span>
           <Badge variant={status === 'pending' ? 'warning' : 'emergency'}>{item.badge}</Badge>
           <CardTitle className="mt-2 text-2xl">{item.title}</CardTitle>
           <CardDescription className="max-w-md">{item.description}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {email && <p className="text-sm text-navy-600">Signed in as {email}</p>}
+          {email ? <p className="text-sm text-navy-600">Signed in as {email}</p> : null}
+          <a
+            href={`tel:${supportPhone.replace(/[^\d+]/g, '')}`}
+            className="inline-flex items-center justify-center gap-2 text-sm font-semibold text-navy hover:text-emergency"
+          >
+            <Phone className="h-4 w-4 text-emergency" aria-hidden="true" />
+            Support: {supportPhone}
+          </a>
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <Button asChild variant="default">
+            <Button asChild variant="outline">
               <Link href="/responder/profile">Manage documents</Link>
             </Button>
-            <Button asChild variant="outline">
-              <Link href="/">Back to home</Link>
-            </Button>
             <form action={logoutAction}>
-              <Button type="submit" variant="ghost">
-                Sign out
+              <Button type="submit" variant="default">
+                Logout
               </Button>
             </form>
           </div>
