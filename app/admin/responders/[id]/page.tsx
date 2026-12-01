@@ -100,7 +100,7 @@ export default async function AdminResponderDetailPage({ params }: { params: { i
     approvalStatus: responder.approval_status,
     currentStatus: responder.status,
     lastSeenAt: responder.last_seen_at,
-    rejectionReason: documents.rejection_reason ?? null,
+    rejectionReason: responder.rejection_reason ?? null,
     documents: documentViews,
     trips: (tripRows ?? []).map((trip) => ({
       id: trip.id,

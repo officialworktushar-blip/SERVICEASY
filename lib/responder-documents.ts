@@ -16,7 +16,6 @@ export type ResponderDocumentMeta = {
 
 export type ResponderDocuments = Partial<Record<ResponderDocumentType, ResponderDocumentMeta>> & {
   verification_status?: string;
-  rejection_reason?: string;
 };
 
 export const responderDocumentLabels: Record<ResponderDocumentType, string> = {
@@ -32,7 +31,6 @@ export function parseResponderDocuments(value: Json | null | undefined): Respond
   const result: ResponderDocuments = {};
 
   if (typeof raw.verification_status === 'string') result.verification_status = raw.verification_status;
-  if (typeof raw.rejection_reason === 'string') result.rejection_reason = raw.rejection_reason;
 
   for (const type of responderDocumentTypes) {
     const item = raw[type];

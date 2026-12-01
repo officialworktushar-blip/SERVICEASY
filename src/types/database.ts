@@ -102,6 +102,10 @@ export interface Database {
           license_no: string | null;
           documents: Json;
           last_seen_at: string | null;
+          rejection_reason: string | null;
+          approved_at: string | null;
+          rejected_at: string | null;
+          approved_by: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -115,6 +119,10 @@ export interface Database {
           license_no?: string | null;
           documents?: Json;
           last_seen_at?: string | null;
+          rejection_reason?: string | null;
+          approved_at?: string | null;
+          rejected_at?: string | null;
+          approved_by?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -126,6 +134,10 @@ export interface Database {
           license_no?: string | null;
           documents?: Json;
           last_seen_at?: string | null;
+          rejection_reason?: string | null;
+          approved_at?: string | null;
+          rejected_at?: string | null;
+          approved_by?: string | null;
           updated_at?: string;
         };
         Relationships: [];

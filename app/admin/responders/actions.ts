@@ -68,18 +68,38 @@ export async function moderateResponderAction(formData: FormData): Promise<Actio
   const documents = parseResponderDocuments(responder.documents);
   let approvalStatus: 'approved' | 'rejected' | 'suspended';
   let message: string;
+  const now = new Date().toISOString();
+  const update: {
+    approval_status: 'approved' | 'rejected' | 'suspended';
+    status: 'offline';
+    documents: Json;
+    rejection_reason?: string | null;
+    approved_at?: string | null;
+    rejected_at?: string | null;
+    approved_by?: string | null;
+  } = {
+    approval_status: 'pending',
+    status: 'offline',
+    documents: asJson(documents)
+  };
 
   switch (action) {
     case 'approve':
       approvalStatus = 'approved';
       documents.verification_status = 'verified';
-      delete documents.rejection_reason;
+      update.rejection_reason = null;
+      update.approved_at = now;
+      update.rejected_at = null;
+      update.approved_by = admin.user.id;
       message = 'Responder approved.';
       break;
     case 'reject':
       approvalStatus = 'rejected';
       documents.verification_status = 'rejected';
-      documents.rejection_reason = reason;
+      update.rejection_reason = reason ?? null;
+      update.rejected_at = now;
+      update.approved_at = null;
+      update.approved_by = null;
       message = 'Responder rejected.';
       break;
     case 'suspend':
@@ -90,19 +110,17 @@ export async function moderateResponderAction(formData: FormData): Promise<Actio
     case 'reactivate':
       approvalStatus = 'approved';
       documents.verification_status = 'verified';
-      delete documents.rejection_reason;
+      update.rejection_reason = null;
+      update.approved_at = now;
+      update.rejected_at = null;
+      update.approved_by = admin.user.id;
       message = 'Responder reactivated.';
       break;
   }
+  update.approval_status = approvalStatus;
+  update.documents = asJson(documents);
 
-  const { error } = await supabase
-    .from('responders')
-    .update({
-      approval_status: approvalStatus,
-      status: 'offline',
-      documents: asJson(documents)
-    })
-    .eq('id', id);
+  const { error } = await supabase.from('responders').update(update).eq('id', id);
   if (error) {
     console.error('[admin/responders] failed to update responder', { id, error });
     return { ok: false, error: 'Could not update the responder.' };
@@ -117,9 +135,20 @@ export async function moderateResponderAction(formData: FormData): Promise<Actio
       before: {
         approval_status: responder.approval_status,
         status: responder.status,
+        rejection_reason: responder.rejection_reason,
+        approved_at: responder.approved_at,
+        rejected_at: responder.rejected_at,
+        approved_by: responder.approved_by,
         documents: responder.documents
       },
-      after: { approval_status: approvalStatus, status: 'offline', reason: reason ?? null }
+      after: {
+        approval_status: approvalStatus,
+        status: 'offline',
+        rejection_reason: update.rejection_reason ?? responder.rejection_reason,
+        approved_at: update.approved_at ?? responder.approved_at,
+        rejected_at: update.rejected_at ?? responder.rejected_at,
+        approved_by: update.approved_by ?? responder.approved_by
+      }
     })
   });
 
