@@ -8,7 +8,7 @@ import { StatusBadge } from '@/components/shared/state';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { MapView } from '@/src/components/map';
+import { MapView, type MapMarker } from '@/src/components/map';
 import type { BookingStatus } from '@/lib/supabase/types';
 import { cn, distanceLabel, formatCurrency, formatDateTime, titleCase } from '@/lib/utils';
 
@@ -245,15 +245,15 @@ export function TripView({ trip }: { trip: ResponderTrip }) {
             variant: 'pickup'
           },
           ...(destination
-            ? [
+            ? ([
                 {
                   id: 'destination',
                   position: destination,
                   label: 'Destination',
                   detail: trip.destinationText || 'Destination',
-                  variant: 'hospital' as const
+                  variant: 'hospital'
                 }
-              ]
+              ] satisfies MapMarker[])
             : [])
         ]}
         fitTo={destination ? [pickup, destination] : [pickup]}

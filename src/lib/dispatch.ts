@@ -154,10 +154,18 @@ export async function runDispatchForBooking(
   if (candidates.data.length === 0) return counts;
 
   const expiresAt = new Date(nowMs + settings.acceptTimeoutSeconds * 1000).toISOString();
-  const rows = candidates.data.map((candidate) => ({
+  const rows: {
+    booking_id: string;
+    responder_id: string;
+    status: 'sent';
+    distance_km: number;
+    sent_at: string;
+    expires_at: string;
+    responded_at: null;
+  }[] = candidates.data.map((candidate) => ({
     booking_id: bookingId,
     responder_id: candidate.responder_id,
-    status: 'sent' as const,
+    status: 'sent',
     distance_km: candidate.distance_km,
     sent_at: nowIso,
     expires_at: expiresAt,

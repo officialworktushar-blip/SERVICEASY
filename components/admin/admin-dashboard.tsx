@@ -240,17 +240,15 @@ export function AdminDashboard({ data, serverNow }: { data: AdminDashboardData; 
                 : row
             )
           );
-          setAlerts((current) => [
-            {
-              id: `new-${booking.id}`,
-              kind: 'new_booking' as const,
-              title: 'New booking received',
-              detail: `${booking.customer_name} · ${categoryName}`,
-              href: `/admin/bookings/${booking.id}`,
-              createdAt: booking.created_at
-            },
-            ...current.filter((row) => row.id !== `new-${booking.id}`)
-          ].slice(0, 20));
+          const nextAlert: AdminDashboardData['alerts'][number] = {
+            id: `new-${booking.id}`,
+            kind: 'new_booking',
+            title: 'New booking received',
+            detail: `${booking.customer_name} · ${categoryName}`,
+            href: `/admin/bookings/${booking.id}`,
+            createdAt: booking.created_at
+          };
+          setAlerts((current) => [nextAlert, ...current.filter((row) => row.id !== nextAlert.id)].slice(0, 20));
 
           if (soundEnabledRef.current && !playChime(audioContextRef.current)) {
             setSoundWarning('Browser audio is blocked. Tap Sound off, then Sound on to allow booking alerts.');

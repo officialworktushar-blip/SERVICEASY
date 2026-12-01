@@ -102,13 +102,13 @@ export default async function AdminDashboardPage() {
     bucket.bookings += 1;
   }
 
-  const staleResponders = responders
+  const staleResponders: AdminDashboardData['alerts'] = responders
     .filter((row) => !row.last_seen_at || Date.parse(row.last_seen_at) < Date.parse(staleBefore))
     .map((row) => {
       const profile = profileMap.get(row.profile_id);
       return {
         id: `stale-${row.id}`,
-        kind: 'stale_responder' as const,
+        kind: 'stale_responder',
         title: 'Responder location is stale',
         detail: `${profile?.full_name || 'Unnamed responder'} · ${row.vehicle_number} · ${titleCase(row.status)}`,
         href: '/admin/responders',
@@ -116,7 +116,7 @@ export default async function AdminDashboardPage() {
       };
     });
 
-  const longSearches = bookings.flatMap((row) => {
+  const longSearches: AdminDashboardData['alerts'] = bookings.flatMap((row) => {
     if (
       row.status !== 'searching' ||
       !row.search_started_at ||
@@ -127,7 +127,7 @@ export default async function AdminDashboardPage() {
     return [
       {
         id: `search-${row.id}`,
-        kind: 'long_search' as const,
+        kind: 'long_search',
         title: 'Search is taking too long',
         detail: `${row.customer_name} · ${row.pickup_address}`,
         href: `/admin/bookings/${row.id}`,

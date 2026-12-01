@@ -279,13 +279,14 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
           const latest = cluster.rows.reduce((a, row) =>
             Date.parse(row.location.updated_at) > Date.parse(a.location.updated_at) ? row : a
           );
-          return {
+          const marker: MapMarker = {
             id: `cluster:${cluster.key}`,
             position: { lat: latest.location.lat, lng: latest.location.lng },
             label: `${cluster.rows.length} responders`,
             detail: cluster.rows.map((row) => row.responder.vehicle_number).join(', '),
-            variant: 'cluster' as const
+            variant: 'cluster'
           };
+          return marker;
         })
       : filteredRows.map((row) => ({
           id: row.responder.id,

@@ -6,8 +6,8 @@ import Link from 'next/link';
 import { Crosshair, MapPin, Navigation, Radio } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MapSkeleton } from '@/components/shared/state';
-import { SITE_CONFIG } from '@/lib/config';
 import type { MapMarker } from '@/src/components/map';
+import type { LatLng } from '@/src/lib/maps/types';
 import type { HomeHospital } from '@/components/home/home-data';
 
 const MapView = dynamic(() => import('@/src/components/map').then((m) => m.MapView), {
@@ -17,14 +17,16 @@ const MapView = dynamic(() => import('@/src/components/map').then((m) => m.MapVi
 
 type LiveMapPreviewProps = { hospitals: HomeHospital[] };
 
-const DEMO_AMBULANCES: { id: string; lat: number; lng: number; label: string }[] = [
-  { id: 'demo-a1', lat: 28.6289, lng: 77.2065, label: 'Demo Ambulance A' },
-  { id: 'demo-a2', lat: 28.598, lng: 77.232, label: 'Demo Ambulance B' },
-  { id: 'demo-a3', lat: 28.642, lng: 77.185, label: 'Demo Ambulance C' }
+const DEFAULT_CENTER: LatLng = { lat: 28.6139, lng: 77.209 };
+
+const DEMO_AMBULANCES: { id: string; position: LatLng; label: string }[] = [
+  { id: 'demo-a1', position: { lat: 28.6289, lng: 77.2065 }, label: 'Demo Ambulance A' },
+  { id: 'demo-a2', position: { lat: 28.598, lng: 77.232 }, label: 'Demo Ambulance B' },
+  { id: 'demo-a3', position: { lat: 28.642, lng: 77.185 }, label: 'Demo Ambulance C' }
 ];
 
 export function LiveMapPreview({ hospitals }: LiveMapPreviewProps) {
-  const [center, setCenter] = useState(SITE_CONFIG.defaultCenter);
+  const [center, setCenter] = useState<LatLng>(DEFAULT_CENTER);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const mountedRef = useRef(true);
@@ -45,7 +47,7 @@ export function LiveMapPreview({ hospitals }: LiveMapPreviewProps) {
     }));
     const ambulanceMarkers: MapMarker[] = DEMO_AMBULANCES.map((a) => ({
       id: a.id,
-      position: { lat: a.lat, lng: a.lng },
+      position: a.position,
       label: a.label,
       detail: 'Demo preview - not a live location',
       variant: 'ambulance'
@@ -54,7 +56,7 @@ export function LiveMapPreview({ hospitals }: LiveMapPreviewProps) {
   }, [hospitals]);
 
   const handleUseLocation = useCallback(() => {
-    if (typeof navigator === 'undefined' || typeof navigator.geolocation?.getCurrentPosition !== 'function') {
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator) || typeof navigator.geolocation.getCurrentPosition !== 'function') {
       setLocationError('Geolocation is not supported by this browser.');
       return;
     }
@@ -63,7 +65,8 @@ export function LiveMapPreview({ hospitals }: LiveMapPreviewProps) {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         if (!mountedRef.current) return;
-        setCenter({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        const nextCenter: LatLng = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setCenter(nextCenter);
         setLocating(false);
       },
       () => {
