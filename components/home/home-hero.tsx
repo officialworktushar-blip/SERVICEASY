@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { ArrowRight, Phone, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -42,7 +43,18 @@ export function HomeHero() {
             ))}
           </ul>
         </div>
-        <div className="rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur sm:p-8">
+        <div>
+          <div className="relative mb-6 overflow-hidden rounded-2xl border border-white/10">
+            <Image
+              src="/Hero.png"
+              alt="SERVICEASY ambulance on the road"
+              width={1672}
+              height={941}
+              priority
+              className="h-auto w-full object-cover"
+            />
+          </div>
+          <div className="rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur sm:p-8">
           <p className="text-sm font-semibold uppercase tracking-widest text-emergency">SERVICEASY promise</p>
           <ul className="mt-5 space-y-4">
             {[
@@ -63,6 +75,7 @@ export function HomeHero() {
             </a>{' '}
             for immediate assistance.
           </p>
+          </div>
         </div>
       </div>
     </section>

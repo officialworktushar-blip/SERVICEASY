@@ -20,7 +20,7 @@ export function AmbulanceImage({ slug, name }: AmbulanceImageProps) {
   }
   return (
     <Image
-      src={`/images/ambulances/${slug}.jpg`}
+      src={`/images/ambulances/${slug}.webp`}
       alt={`${name} ambulance`}
       fill
       className="object-cover"
