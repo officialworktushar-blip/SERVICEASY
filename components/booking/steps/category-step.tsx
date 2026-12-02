@@ -159,7 +159,7 @@ export function CategoryStep({
               </Button>
             </div>
             <p className="mt-1 text-xs text-navy-500">
-              Air ambulance requests need manual coordination. We will call you with availability and a quote.
+              This service needs manual coordination. We will call you with availability and a quote.
             </p>
             {submitted ? (
               <Alert variant="success" className="mt-4">

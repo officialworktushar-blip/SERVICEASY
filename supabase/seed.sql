@@ -5,8 +5,7 @@ values
   ('ICU / Ventilator Ambulance', 'icu-ventilator', 'Fully equipped ICU with ventilator and critical care support.', 'wind', 1499, 22, true, false, 3),
   ('Patient Transport', 'patient-transport', 'Non-emergency transport for appointments, discharge and transfers.', 'truck', 399, 10, true, false, 4),
   ('Neonatal / Infant Ambulance', 'neonatal-infant', 'Temperature-controlled care for newborns and infants.', 'baby', 1299, 20, true, false, 5),
-  ('Freezer / Mortuary Van', 'freezer-mortuary', 'Refrigerated body transport with respectful handling.', 'snowflake', 1199, 18, true, false, 6),
-  ('Air Ambulance', 'air-ambulance', 'Enquiry-only air evacuation coordination. Our team will call you back.', 'plane', 0, 0, true, true, 7)
+  ('Freezer / Mortuary Van', 'freezer-mortuary', 'Refrigerated body transport with respectful handling.', 'snowflake', 1199, 18, true, false, 6)
 on conflict (slug) do nothing;
 
 insert into public.settings (key, value, description)

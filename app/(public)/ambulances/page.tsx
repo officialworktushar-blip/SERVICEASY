@@ -20,7 +20,7 @@ import { formatCurrency } from '@/lib/utils';
 export const metadata = {
   title: 'Ambulance types',
   description:
-    'Compare SERVICEASY ambulance categories from basic life support to ICU, neonatal, mortuary and air transport, then book the care you need.'
+    'Compare SERVICEASY ambulance categories from basic life support to ICU, neonatal and mortuary transport, then book the care you need.'
 };
 
 type AmbulanceType = {
@@ -87,15 +87,6 @@ const fallbackTypes: AmbulanceType[] = [
     basePrice: 0,
     perKmPrice: 0,
     enquiryOnly: false
-  },
-  {
-    id: 'air-ambulance',
-    name: 'Air Ambulance',
-    description: 'Coordinated air transfer for long distances. Our team confirms availability, route and a custom quote.',
-    icon: 'plane',
-    basePrice: 0,
-    perKmPrice: 0,
-    enquiryOnly: true
   }
 ];
 

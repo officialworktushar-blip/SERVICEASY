@@ -5,7 +5,6 @@
 - patient-transport.jpg
 - neonatal-infant.jpg
 - freezer-mortuary.jpg
-- air-ambulance.jpg
 
 Recommended size: 800x600 (4:3), JPG or WebP with .jpg name.
 Slugs must match ambulance_categories.slug in the database (see supabase/seed.sql).
