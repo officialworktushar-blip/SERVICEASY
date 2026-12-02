@@ -27,9 +27,9 @@ export function BrandLogo({
         className={cn('h-11 w-11 object-contain', imageClassName)}
       />
       {showText && (
-        <span className="leading-tight">
-          <span className="block font-heading text-lg font-extrabold italic tracking-tight text-navy">
-            SERVICEASY
+        <span className="leading-tight rounded-lg bg-navy-900 px-2.5 py-1">
+          <span className="block font-heading text-lg font-extrabold italic tracking-tight text-white">
+            SERVICE<span className="text-[#fb0000]">ASY</span>
           </span>
           <span className="block text-[10px] font-medium tracking-wide text-emergency">
             AMBULANCE SUPPORT

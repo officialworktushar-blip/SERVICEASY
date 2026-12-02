@@ -19,6 +19,8 @@ type BulkResult = ActionResult & { imported?: number; skipped?: number };
 
 function payloadFromForm(formData: FormData) {
   const phone = String(formData.get('phone') || '').trim();
+  const latRaw = formData.get('lat');
+  const lngRaw = formData.get('lng');
   return {
     id: formData.get('id') || undefined,
     name: formData.get('name'),
@@ -26,10 +28,16 @@ function payloadFromForm(formData: FormData) {
     phone: phone === '' ? null : phone,
     type: formData.get('type'),
     emergencyAvailable: formData.get('emergencyAvailable') === 'on',
-    lat: Number(formData.get('lat')),
-    lng: Number(formData.get('lng')),
+    lat: latRaw === null || String(latRaw).trim() === '' ? Number.NaN : Number(latRaw),
+    lng: lngRaw === null || String(lngRaw).trim() === '' ? Number.NaN : Number(lngRaw),
     isActive: formData.get('isActive') === 'on'
   };
+}
+
+function dbError(action: string, error: { message?: string } | null) {
+  console.error(`[admin:hospitals] ${action} failed`, error);
+  const detail = error?.message ? ` ${error.message}` : '';
+  return { ok: false as const, error: `Could not ${action}.${detail}` };
 }
 
 function asJson(value: unknown): Json {
@@ -68,7 +76,7 @@ export async function createHospitalAction(formData: FormData): Promise<ActionRe
     .select('id')
     .single();
 
-  if (error || !data) return { ok: false, error: 'Could not create the hospital.' };
+  if (error || !data) return dbError('create the hospital', error);
 
   const auditWarning = await logAdminAction({
     adminId: admin.user.id,
@@ -91,7 +99,7 @@ export async function updateHospitalAction(formData: FormData): Promise<ActionRe
   const values = parsed.data;
   const supabase = createClient();
   const { data: before } = await supabase.from('hospitals').select('*').eq('id', values.id).maybeSingle();
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from('hospitals')
     .update({
       name: values.name,
@@ -103,9 +111,13 @@ export async function updateHospitalAction(formData: FormData): Promise<ActionRe
       lng: values.lng,
       is_active: values.isActive
     })
-    .eq('id', values.id);
+    .eq('id', values.id)
+    .select('id');
 
-  if (error) return { ok: false, error: 'Could not update the hospital.' };
+  if (error) return dbError('update the hospital', error);
+  if (!updated || updated.length === 0) {
+    return { ok: false, error: 'Hospital not found or not permitted.' };
+  }
 
   const auditWarning = await logAdminAction({
     adminId: admin.user.id,
@@ -128,7 +140,7 @@ export async function deleteHospitalAction(formData: FormData): Promise<ActionRe
   if (!before) return { ok: false, error: 'Hospital not found.' };
 
   const { error } = await supabase.from('hospitals').delete().eq('id', id);
-  if (error) return { ok: false, error: 'This hospital is in use and cannot be deleted.' };
+  if (error) return dbError('delete the hospital', error);
 
   const auditWarning = await logAdminAction({
     adminId: admin.user.id,
@@ -148,8 +160,15 @@ export async function toggleHospitalAction(formData: FormData): Promise<ActionRe
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: 'Invalid hospital.' };
 
   const supabase = createClient();
-  const { error } = await supabase.from('hospitals').update({ is_active: isActive }).eq('id', id);
-  if (error) return { ok: false, error: 'Could not update the hospital.' };
+  const { data: toggled, error } = await supabase
+    .from('hospitals')
+    .update({ is_active: isActive })
+    .eq('id', id)
+    .select('id');
+  if (error) return dbError('update the hospital', error);
+  if (!toggled || toggled.length === 0) {
+    return { ok: false, error: 'Hospital not found or not permitted.' };
+  }
 
   const auditWarning = await logAdminAction({
     adminId: admin.user.id,
@@ -203,7 +222,7 @@ export async function bulkImportHospitalsAction(rows: unknown[]): Promise<BulkRe
 
   const supabase = createClient();
   const { error } = await supabase.from('hospitals').insert(valid);
-  if (error) return { ok: false, error: 'Could not import hospitals.', imported: 0, skipped: rows.length };
+  if (error) return { ...dbError('import hospitals', error), imported: 0, skipped: rows.length };
 
   const auditWarning = await logAdminAction({
     adminId: admin.user.id,

@@ -37,9 +37,7 @@ export function SiteFooter() {
     <footer className="border-t border-navy-100 bg-navy-900 text-white">
       <div className="container grid gap-10 py-12 md:grid-cols-2 lg:grid-cols-5">
         <div className="lg:col-span-2">
-          <div className="[&_span]:text-white">
-            <BrandLogo />
-          </div>
+          <BrandLogo />
           <p className="mt-4 max-w-sm text-sm text-navy-200">
             Ambulance Support – Fast • Reliable • Always There. Emergency and non-emergency patient
             transport, dispatched to the nearest available responder.

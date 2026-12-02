@@ -19,7 +19,10 @@ Run these files in the Supabase SQL editor, in this exact order. Each file is st
 | 13 | `migrations/014_tracking.sql` | Adds token-scoped live location/status broadcasts and tracking/admin assignment RPCs. |
 | 14 | `migrations/015_admin_operations.sql` | Adds admin-only reassignment/cancellation RPCs and refund idempotency keys. |
 | 15 | `migrations/016_security_hardening.sql` | Fixes role/approval self-escalation, tightens function grants, makes audit/rate-limit tables service-write only, and tightens Realtime token topics. |
-| 16 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
+| 16 | `migrations/017_responder_moderation.sql` | Adds responder rejection reason and approval audit columns. |
+| 17 | `migrations/018_remove_air_ambulance.sql` | Deactivates the Air Ambulance category. |
+| 18 | `migrations/019_authenticated_grants.sql` | Restores table privileges for the `authenticated` role so admin actions stop failing with permission denied. |
+| 19 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
 
 `migrations/013_optional_cron.sql` is commented, optional, and not enabled in the current deployment. Run it only when Supabase `pg_cron` and `pg_net` should call the dispatch and stale-responder endpoints directly.
 
