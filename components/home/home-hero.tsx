@@ -9,8 +9,16 @@ const trustItems = ['Fast response', 'GPS tracked', 'Verified drivers'];
 
 export function HomeHero() {
   return (
-    <section className="bg-gradient-to-br from-navy-900 via-navy to-navy-800 py-16 text-white sm:py-20">
-      <div className="container grid items-center gap-10 lg:grid-cols-2">
+    <section className="relative overflow-hidden bg-navy py-16 text-white sm:py-20">
+      <Image
+        src="/Hero.png"
+        alt=""
+        fill
+        priority
+        className="object-cover object-center"
+      />
+      <div className="absolute inset-0 bg-gradient-to-br from-navy-900/90 via-navy/80 to-navy-800/70" aria-hidden="true" />
+      <div className="container relative grid items-center gap-10 lg:grid-cols-2">
         <div>
           <Badge variant="emergency" className="mb-5 gap-1.5 px-3 py-1">
             <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" /> Available 24/7, every day
@@ -43,18 +51,7 @@ export function HomeHero() {
             ))}
           </ul>
         </div>
-        <div>
-          <div className="relative mb-6 overflow-hidden rounded-2xl border border-white/10">
-            <Image
-              src="/Hero.png"
-              alt="SERVICEASY ambulance on the road"
-              width={1672}
-              height={941}
-              priority
-              className="h-auto w-full object-cover"
-            />
-          </div>
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur sm:p-8">
+        <div className="rounded-2xl border border-white/10 bg-white/5 p-6 backdrop-blur sm:p-8">
           <p className="text-sm font-semibold uppercase tracking-widest text-emergency">SERVICEASY promise</p>
           <ul className="mt-5 space-y-4">
             {[
@@ -75,7 +72,6 @@ export function HomeHero() {
             </a>{' '}
             for immediate assistance.
           </p>
-          </div>
         </div>
       </div>
     </section>
