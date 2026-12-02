@@ -1,4 +1,5 @@
 import { Phone } from 'lucide-react';
+import { ChatWidget } from '@/components/shared/chat-widget';
 import { SiteHeader } from '@/components/shared/site-header';
 import { SiteFooter } from '@/components/shared/site-footer';
 import { publicEnv } from '@/lib/env';
@@ -27,6 +28,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
         <Phone className="h-5 w-5" />
         <span>Call Now</span>
       </a>
+      <ChatWidget />
     </>
   );
 }
