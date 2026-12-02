@@ -16,6 +16,37 @@ const chatRequestSchema = z.object({
     .default([])
 });
 
+const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_MODEL = process.env.GROQ_MODEL || 'llama-3.3-70b-versatile';
+const GROQ_TIMEOUT_MS = 15000;
+const GROQ_RETRY_DELAY_MS = 1000;
+
+const groqChatResponseSchema = z.object({
+  choices: z
+    .array(z.object({ message: z.object({ content: z.string().optional() }).optional() }))
+    .optional()
+});
+
+const groqErrorSchema = z.object({
+  error: z
+    .object({
+      message: z.string().optional(),
+      code: z.union([z.string(), z.number()]).optional()
+    })
+    .optional()
+});
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function groqFailureMessage(status: number): string {
+  if (status === 429) return 'The assistant is busy right now. Please try again in a minute.';
+  if (status === 401) return 'The assistant is unavailable right now. Please call our support line.';
+  if (status === 404) return 'The assistant is temporarily unavailable. Please try again later.';
+  return 'The assistant hit a temporary problem. Please try again in a moment.';
+}
+
 const SYSTEM_PROMPT = `You are the SERVICEASY assistant, a helpful chatbot on the SERVICEASY website — a 24/7 ambulance booking and live-tracking service operating in Delhi NCR, India.
 
 Service areas: ${SITE_CONFIG.serviceAreas.join(', ')}.
@@ -72,48 +103,99 @@ export async function POST(request: Request) {
 
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
+    console.error('Groq chat request failed', {
+      status: 0,
+      error: 'GROQ_API_KEY is not defined',
+      code: 'missing_api_key',
+      model: GROQ_MODEL,
+      hasApiKey: false
+    });
     return NextResponse.json(
       { error: 'Chat assistant is not configured yet.' },
       { status: 503 }
     );
   }
 
-  try {
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`
-      },
-      body: JSON.stringify({
-        model: 'llama-3.1-8b-instant',
-        temperature: 0.4,
-        max_tokens: 400,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          ...parsed.data.history.slice(-10),
-          { role: 'user', content: parsed.data.message }
-        ]
-      })
+  const messages = [
+    { role: 'system' as const, content: SYSTEM_PROMPT },
+    ...parsed.data.history.slice(-10),
+    { role: 'user' as const, content: parsed.data.message }
+  ];
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetch(GROQ_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model: GROQ_MODEL,
+          temperature: 0.4,
+          max_tokens: 400,
+          messages
+        }),
+        signal: AbortSignal.timeout(GROQ_TIMEOUT_MS)
+      });
+    } catch (error) {
+      console.error('Groq chat request error', {
+        error: error instanceof Error ? error.message : String(error),
+        model: GROQ_MODEL,
+        hasApiKey: Boolean(apiKey),
+        attempt
+      });
+      return NextResponse.json(
+        { error: 'Assistant is unavailable right now. Please try again later.' },
+        { status: 502 }
+      );
+    }
+
+    if (response.ok) {
+      const parsedPayload = groqChatResponseSchema.safeParse(await response.json());
+      const reply = parsedPayload.success
+        ? parsedPayload.data.choices?.[0]?.message?.content?.trim()
+        : undefined;
+      if (!reply) {
+        console.error('Groq chat request failed', {
+          status: response.status,
+          error: 'Empty or malformed completion payload',
+          code: 'empty_reply',
+          model: GROQ_MODEL,
+          hasApiKey: Boolean(apiKey)
+        });
+        return NextResponse.json({ error: 'Assistant returned an empty reply.' }, { status: 502 });
+      }
+      return NextResponse.json({ reply });
+    }
+
+    const errorBody = groqErrorSchema.safeParse(await response.json().catch(() => null));
+    const errorMessage = errorBody.success ? errorBody.data.error?.message ?? '' : '';
+    const errorCode = errorBody.success
+      ? errorBody.data.error?.code !== undefined
+        ? String(errorBody.data.error.code)
+        : ''
+      : '';
+    console.error('Groq chat request failed', {
+      status: response.status,
+      error: errorMessage || 'Unknown Groq error',
+      code: errorCode,
+      model: GROQ_MODEL,
+      hasApiKey: Boolean(apiKey),
+      attempt
     });
 
-    if (!response.ok) {
-      const detail = await response.text().catch(() => '');
-      console.error('Groq chat request failed', response.status, detail.slice(0, 300));
-      return NextResponse.json({ error: 'Assistant is unavailable right now.' }, { status: 502 });
+    const retryable = response.status === 429 || response.status >= 500;
+    if (retryable && attempt === 1) {
+      await sleep(GROQ_RETRY_DELAY_MS);
+      continue;
     }
-
-    const payload = (await response.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    const reply = payload.choices?.[0]?.message?.content?.trim();
-    if (!reply) {
-      return NextResponse.json({ error: 'Assistant returned an empty reply.' }, { status: 502 });
-    }
-
-    return NextResponse.json({ reply });
-  } catch (error) {
-    console.error('Groq chat request error', error);
-    return NextResponse.json({ error: 'Assistant is unavailable right now.' }, { status: 502 });
+    return NextResponse.json({ error: groqFailureMessage(response.status) }, { status: 502 });
   }
+
+  return NextResponse.json(
+    { error: 'The assistant hit a temporary problem. Please try again in a moment.' },
+    { status: 502 }
+  );
 }
