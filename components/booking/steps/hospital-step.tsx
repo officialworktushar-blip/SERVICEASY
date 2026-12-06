@@ -64,15 +64,27 @@ export function HospitalStep({
           p_limit: 100
         });
         if (!active) return;
-        if (rpcError) throw rpcError;
+        if (rpcError) {
+          console.error('Nearby hospitals RPC failed', {
+            step: 'get_hospitals_near',
+            message: rpcError.message,
+            code: rpcError.code,
+            details: rpcError.details,
+            hint: rpcError.hint
+          });
+          setError('Nearby hospitals could not be loaded. You can enter an address manually.');
+          return;
+        }
         const parsed = nearbySchema.safeParse(data ?? []);
         if (!parsed.success) {
+          console.error('Nearby hospitals payload failed validation', parsed.error.issues);
           setError('Nearby hospitals could not be loaded. You can enter an address manually.');
         } else {
           setHospitals(parsed.data);
         }
-      } catch {
+      } catch (loadError) {
         if (!active) return;
+        console.error('Nearby hospitals load failed', loadError);
         setError('Nearby hospitals could not be loaded. You can enter an address manually.');
       } finally {
         if (active) setLoading(false);

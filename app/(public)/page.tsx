@@ -14,7 +14,7 @@ import {
   WhyChoose
 } from '@/components/home';
 import { FALLBACK_CATEGORIES, type HomeCategory, type HomeHospital } from '@/components/home/home-data';
-import { parsePublicHospitals } from '@/lib/hospitals';
+import { loadPublicHospitals } from '@/lib/hospitals';
 import { SITE_CONFIG } from '@/lib/config';
 import { publicEnv } from '@/lib/env';
 import { createClient } from '@/lib/supabase/server';
@@ -74,12 +74,12 @@ async function loadCategories(): Promise<HomeCategory[]> {
 async function loadHospitals(): Promise<HomeHospital[]> {
   try {
     const supabase = createClient();
-    const { data, error } = await supabase.rpc('get_public_hospitals');
+    const { hospitals, error } = await loadPublicHospitals(supabase);
     if (error) {
       console.error('Home hospitals load failed', error);
       return [];
     }
-    return parsePublicHospitals(data)
+    return hospitals
       .slice(0, 6)
       .map((row) => ({
         id: row.id,
