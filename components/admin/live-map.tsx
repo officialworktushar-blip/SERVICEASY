@@ -271,9 +271,18 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
     [clusters]
   );
 
+  const hospitalCenter = useMemo(() => {
+    if (data.hospitals.length === 0) return null;
+    const lat = data.hospitals.reduce((sum, hospital) => sum + hospital.lat, 0) / data.hospitals.length;
+    const lng = data.hospitals.reduce((sum, hospital) => sum + hospital.lng, 0) / data.hospitals.length;
+    return { lat, lng };
+  }, [data.hospitals]);
+
   const center: LatLng = filteredRows[0]
     ? { lat: filteredRows[0].location.lat, lng: filteredRows[0].location.lng }
-    : { lat: 28.6139, lng: 77.209 };
+    : showHospitals && hospitalCenter
+      ? hospitalCenter
+      : { lat: 19.076, lng: 72.8777 };
 
   const markers = useMemo<MapMarker[]>(() => {
     const values: MapMarker[] = useClusters
@@ -313,6 +322,18 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
 
     return values;
   }, [clusters, data.hospitals, filteredRows, showHospitals, useClusters]);
+
+  const fitPoints = useMemo(() => {
+    const responderPoints = filteredRows.map((row) => ({ lat: row.location.lat, lng: row.location.lng }));
+    if (!showHospitals) {
+      return responderPoints.length > 1 && responderPoints.length <= 40 ? responderPoints : undefined;
+    }
+    const points = [
+      ...responderPoints,
+      ...data.hospitals.map((hospital) => ({ lat: hospital.lat, lng: hospital.lng }))
+    ];
+    return points.length > 1 && points.length <= 200 ? points : undefined;
+  }, [data.hospitals, filteredRows, showHospitals]);
 
   const selected = selectedId ? rows.find((row) => row.responder.id === selectedId) || null : null;
   const currentTrip = selected
@@ -421,7 +442,7 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
               center={center}
               markers={markers}
               onMarkerClick={handleMarkerClick}
-              fitTo={filteredRows.length > 1 && filteredRows.length <= 40 ? filteredRows.map((row) => ({ lat: row.location.lat, lng: row.location.lng })) : undefined}
+              fitTo={fitPoints}
               className="h-full rounded-none border-0"
             />
           </div>

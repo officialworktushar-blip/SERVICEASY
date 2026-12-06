@@ -11,7 +11,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { Hospital } from '@/lib/supabase/types';
 
-const defaultCenter = { lat: 28.6139, lng: 77.209 };
+const defaultCenter = { lat: 19.076, lng: 72.8777 };
+
+function phoneHref(phone: string) {
+  const match = phone.match(/\+?\d[\d\s().-]{7,}\d/);
+  return match ? `tel:${match[0].replace(/[^\d+]/g, '')}` : '#';
+}
 
 export function HospitalsDirectory({ hospitals }: { hospitals: Hospital[] }) {
   const [query, setQuery] = useState('');
@@ -168,7 +173,7 @@ export function HospitalsDirectory({ hospitals }: { hospitals: Hospital[] }) {
             <p className="text-sm text-navy-500">{selected.address}</p>
             {selected.phone && (
               <Button asChild variant="outline" size="sm" className="mt-3">
-                <a href={`tel:${selected.phone}`}>
+                <a href={phoneHref(selected.phone)}>
                   <Phone className="h-4 w-4 text-emergency" /> Call hospital
                 </a>
               </Button>

@@ -13,7 +13,7 @@ import { LocationPicker, MapView, type MapMarker, type PickedLocation } from '@/
 import { nearbySchema, type NearbyHospital } from '../types';
 import { StepActions } from '../step-actions';
 
-const defaultCenter = { lat: 28.6139, lng: 77.209 };
+const defaultCenter = { lat: 19.076, lng: 72.8777 };
 
 export function HospitalStep({
   pickup,

@@ -28,7 +28,7 @@ Run these files in the Supabase SQL editor, in this exact order. Each file is st
 
 ## After seeding
 
-The seeded hospitals are clearly named `SAMPLE - ...` with placeholder coordinates near Delhi NCR, Noida and Ghaziabad. Replace or delete them from Admin → Hospitals before going live.
+The seeded hospitals are clearly named `SAMPLE - ...` with placeholder coordinates across the Mumbai region. Replace or delete them from Admin → Hospitals before going live.
 
 Responder documents are private. They live in the `responder-documents` Storage bucket; only the owning responder and admins can access them, and admins view them through short-lived signed URLs.
 

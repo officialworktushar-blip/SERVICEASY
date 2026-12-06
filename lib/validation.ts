@@ -23,6 +23,14 @@ export const phoneSchema = z
   .trim()
   .regex(/^\+?[0-9]{10,15}$/, 'Enter a valid phone number');
 
+const hospitalPhoneSchema = z
+  .string()
+  .trim()
+  .min(3, 'Enter a valid phone number')
+  .max(80, 'Phone number is too long')
+  .regex(/^[+()\-.\d\s\/]+$/, 'Enter a valid phone number')
+  .refine((value) => (value.match(/\d/g)?.length ?? 0) >= 7, 'Enter a valid phone number');
+
 export const indianPhoneSchema = z.preprocess(
   (value) => (typeof value === 'string' ? value.replace(/[\s()-]/g, '') : value),
   z.string().regex(/^(?:\+?91)?[6-9]\d{9}$/, 'Enter a valid Indian mobile number')
@@ -99,7 +107,7 @@ export const categorySchema = z.object({
 export const hospitalSchema = z.object({
   name: z.string().trim().min(2).max(160),
   address: z.string().trim().min(5).max(300),
-  phone: phoneSchema.optional().nullable(),
+  phone: hospitalPhoneSchema.optional().nullable(),
   type: z.string().trim().min(2).max(80),
   emergencyAvailable: z.boolean().default(true),
   lat: z.number({ invalid_type_error: 'Enter a valid latitude' }).min(-90).max(90),
@@ -217,10 +225,12 @@ const csvLongitude = z.preprocess(
 export const hospitalImportRowSchema = z.object({
   name: z.string().trim().min(2, 'Name is required').max(160),
   address: z.string().trim().min(5, 'Address is required').max(300),
-  phone: z.preprocess(
-    (value) => (value === '' || value == null ? null : value),
-    phoneSchema.nullable().optional()
-  ),
+  phone: z.preprocess((value) => {
+    const text = typeof value === 'string' ? value.trim() : value;
+    if (text == null || text === '') return null;
+    if (typeof text === 'string' && (/^not verified$/i.test(text) || text === '—' || text === '-')) return null;
+    return text;
+  }, hospitalPhoneSchema.nullable().optional()),
   type: z.string().trim().min(2, 'Type is required').max(80),
   emergencyAvailable: csvBoolean,
   lat: csvLatitude,

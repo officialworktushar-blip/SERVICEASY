@@ -68,7 +68,7 @@ export default function ContactPage() {
             </CardHeader>
             <CardContent>
               <p className="text-sm leading-relaxed text-navy-600">
-                SERVICEASY Operations Desk, Delhi NCR, India. Ask support for the exact reporting address linked to
+                SERVICEASY Operations Desk, Mumbai, India. Ask support for the exact reporting address linked to
                 your booking before travel.
               </p>
             </CardContent>

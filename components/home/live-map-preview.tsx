@@ -17,12 +17,12 @@ const MapView = dynamic(() => import('@/src/components/map').then((m) => m.MapVi
 
 type LiveMapPreviewProps = { hospitals: HomeHospital[] };
 
-const DEFAULT_CENTER: LatLng = { lat: 28.6139, lng: 77.209 };
+const DEFAULT_CENTER: LatLng = { lat: 19.076, lng: 72.8777 };
 
 const DEMO_AMBULANCES: { id: string; position: LatLng; label: string }[] = [
-  { id: 'demo-a1', position: { lat: 28.6289, lng: 77.2065 }, label: 'Demo Ambulance A' },
-  { id: 'demo-a2', position: { lat: 28.598, lng: 77.232 }, label: 'Demo Ambulance B' },
-  { id: 'demo-a3', position: { lat: 28.642, lng: 77.185 }, label: 'Demo Ambulance C' }
+  { id: 'demo-a1', position: { lat: 19.09, lng: 72.86 }, label: 'Demo Ambulance A' },
+  { id: 'demo-a2', position: { lat: 19.06, lng: 72.9 }, label: 'Demo Ambulance B' },
+  { id: 'demo-a3', position: { lat: 19.11, lng: 72.84 }, label: 'Demo Ambulance C' }
 ];
 
 export function LiveMapPreview({ hospitals }: LiveMapPreviewProps) {

@@ -73,10 +73,12 @@ const emptyForm: FormState = {
 
 const emptyLocation: PickedLocation = { lat: null, lng: null, address: '' };
 
-function normalizeCsvRow(row: Record<string, string>) {
+function normalizeCsvRow(row: Record<string, unknown>) {
   const clean: Record<string, string> = {};
   Object.entries(row).forEach(([key, value]) => {
-    const safeValue = value.startsWith("'") ? value.slice(1) : value;
+    if (key === '__parsed_extra') return;
+    const raw = value == null ? '' : String(value);
+    const safeValue = raw.startsWith("'") ? raw.slice(1) : raw;
     clean[key.trim().toLowerCase().replace(/[\s_-]+/g, '_')] = safeValue;
   });
   return {
@@ -276,13 +278,15 @@ export function HospitalsManager({ hospitals }: { hospitals: Hospital[] }) {
   }
 
   function handleCsvFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
     setError(null);
     setCsvRows([]);
+    setCsvName('');
     if (!file) return;
     setCsvName(file.name);
 
-    Papa.parse<Record<string, string>>(file, {
+    Papa.parse<Record<string, unknown>>(file, {
       header: true,
       skipEmptyLines: true,
       complete: (results) => {

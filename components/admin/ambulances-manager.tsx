@@ -67,7 +67,7 @@ const emptyForm: FormState = {
 };
 
 const emptyLocation: PickedLocation = { lat: null, lng: null, address: '' };
-const defaultCenter = { lat: 28.6139, lng: 77.209 };
+const defaultCenter = { lat: 19.076, lng: 72.8777 };
 
 export function AmbulancesManager({
   ambulances,

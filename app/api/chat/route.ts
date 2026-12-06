@@ -47,7 +47,7 @@ function groqFailureMessage(status: number): string {
   return 'The assistant hit a temporary problem. Please try again in a moment.';
 }
 
-const SYSTEM_PROMPT = `You are the SERVICEASY assistant, a helpful chatbot on the SERVICEASY website — a 24/7 ambulance booking and live-tracking service operating in Delhi NCR, India.
+const SYSTEM_PROMPT = `You are the SERVICEASY assistant, a helpful chatbot on the SERVICEASY website — a 24/7 ambulance booking and live-tracking service operating in ${SITE_CONFIG.defaultCity}, India.
 
 Service areas: ${SITE_CONFIG.serviceAreas.join(', ')}.
 Support phone: ${SITE_CONFIG.supportPhone}.

@@ -6,7 +6,7 @@ const faqs = [
   { q: 'How are drivers verified?', a: 'Responders go through an approval process, including document checks and vehicle verification, before they can accept trips on SERVICEASY.' },
   { q: 'Can I cancel a booking?', a: 'Yes. Cancellation and refund eligibility depend on the booking status and timing. Please review the refund policy or contact support for assistance.' },
   { q: 'Can I track my ambulance?', a: 'Yes. After booking, you get live GPS tracking so you can follow the ambulance from pickup to the hospital.' },
-  { q: 'Which areas do you serve?', a: 'We currently focus on Delhi NCR and nearby areas, and we are expanding. Check the service areas section or contact support to confirm coverage.' }
+  { q: 'Which areas do you serve?', a: 'We currently focus on Mumbai and nearby areas, and we are expanding. Check the service areas section or contact support to confirm coverage.' }
 ];
 
 export function Faq() {

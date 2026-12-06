@@ -62,6 +62,41 @@ function markerIcon(variant: MapMarker['variant'], heading?: number | null) {
   });
 }
 
+function spreadDuplicateMarkers(markers: MapMarker[]): MapMarker[] {
+  const counts = new Map<string, number>();
+  const occurrences = new Map<number, number>();
+  const seen = new Map<string, number>();
+
+  markers.forEach((marker) => {
+    const key = `${marker.position.lat.toFixed(6)},${marker.position.lng.toFixed(6)}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  });
+
+  markers.forEach((marker, index) => {
+    const key = `${marker.position.lat.toFixed(6)},${marker.position.lng.toFixed(6)}`;
+    if ((counts.get(key) || 0) < 2) return;
+    const occurrence = seen.get(key) || 0;
+    seen.set(key, occurrence + 1);
+    occurrences.set(index, occurrence);
+  });
+
+  if (occurrences.size === 0) return markers;
+
+  return markers.map((marker, index) => {
+    const occurrence = occurrences.get(index);
+    if (occurrence === undefined) return marker;
+    const angle = occurrence * 2.399963229728653;
+    const radius = 0.0009 * Math.sqrt(occurrence);
+    return {
+      ...marker,
+      position: {
+        lat: marker.position.lat + Math.sin(angle) * radius,
+        lng: marker.position.lng + Math.cos(angle) * radius
+      }
+    };
+  });
+}
+
 function ClickHandler({ onPick }: { onPick?: (position: LatLng) => void }) {
   useMapEvents({
     click(event) {
@@ -105,6 +140,8 @@ export default function LeafletMap({
   onMarkerClick,
   fitTo
 }: LeafletMapProps) {
+  const visibleMarkers = spreadDuplicateMarkers(markers);
+
   return (
     <MapContainer
       center={[center.lat, center.lng]}
@@ -117,8 +154,8 @@ export default function LeafletMap({
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <ClickHandler onPick={onPick} />
-      <BoundsUpdater points={fitTo} />
       <CenterUpdater center={center} />
+      <BoundsUpdater points={fitTo} />
       {polylines.map((line) => (
         <Polyline
           key={line.id}
@@ -126,7 +163,7 @@ export default function LeafletMap({
           pathOptions={{ color: line.color || '#d7263d', weight: 4, opacity: 0.8 }}
         />
       ))}
-      {markers.map((marker) => (
+      {visibleMarkers.map((marker) => (
         <Marker
           key={marker.id}
           position={[marker.position.lat, marker.position.lng]}

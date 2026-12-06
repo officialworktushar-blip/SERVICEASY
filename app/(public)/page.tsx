@@ -23,7 +23,7 @@ export const revalidate = 300;
 export const metadata: Metadata = {
   title: '24/7 Ambulance Booking & Live Tracking',
   description:
-    'Book an ambulance in minutes with SERVICEASY. 24/7 dispatch, live GPS tracking, verified drivers, transparent pricing, and fast hospital transfers across Delhi NCR.',
+    'Book an ambulance in minutes with SERVICEASY. 24/7 dispatch, live GPS tracking, verified drivers, transparent pricing, and fast hospital transfers across Mumbai and nearby areas.',
   openGraph: {
     title: 'SERVICEASY – 24/7 Ambulance Booking & Live Tracking',
     description:

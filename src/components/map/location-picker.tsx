@@ -26,7 +26,7 @@ type LocationPickerProps = {
 export function LocationPicker({
   value,
   onChange,
-  defaultCenter = { lat: 28.6139, lng: 77.209 },
+  defaultCenter = { lat: 19.076, lng: 72.8777 },
   className
 }: LocationPickerProps) {
   const [query, setQuery] = useState('');
@@ -222,7 +222,7 @@ export function LocationPicker({
             type="number"
             step="any"
             inputMode="decimal"
-            placeholder="28.6139"
+            placeholder="19.0760"
             value={latText}
             onChange={(event) => changeLat(event.target.value)}
             onBlur={() => {
@@ -237,7 +237,7 @@ export function LocationPicker({
             type="number"
             step="any"
             inputMode="decimal"
-            placeholder="77.2090"
+            placeholder="72.8777"
             value={lngText}
             onChange={(event) => changeLng(event.target.value)}
             onBlur={() => {

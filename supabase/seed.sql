@@ -18,41 +18,33 @@ values
 on conflict (key) do nothing;
 
 insert into public.hospitals (name, address, phone, type, emergency_available, lat, lng, is_active)
-select 'SAMPLE - Fortis Hospital, Noida', 'Sector 62, Noida, Uttar Pradesh 201309', '+911204672700', 'Multi-speciality', true, 28.6240, 77.3590, true
-where not exists (select 1 from public.hospitals where name = 'SAMPLE - Fortis Hospital, Noida');
+select 'SAMPLE - City General Hospital, Marine Drive', 'Marine Drive, Churchgate, Mumbai 400020', '+912212345678', 'Multi-speciality', true, 18.9457, 72.8237, true
+where not exists (select 1 from public.hospitals where name = 'SAMPLE - City General Hospital, Marine Drive');
 
 insert into public.hospitals (name, address, phone, type, emergency_available, lat, lng, is_active)
-select 'SAMPLE - Apollo Hospitals, Noida', 'Sector 26, Noida, Uttar Pradesh 201301', '+911204672000', 'Multi-speciality', true, 28.5730, 77.3240, true
-where not exists (select 1 from public.hospitals where name = 'SAMPLE - Apollo Hospitals, Noida');
+select 'SAMPLE - Andheri Multi Speciality Hospital', 'Linking Road, Andheri West, Mumbai 400053', '+912212345679', 'Multi-speciality', true, 19.1171, 72.8466, true
+where not exists (select 1 from public.hospitals where name = 'SAMPLE - Andheri Multi Speciality Hospital');
 
 insert into public.hospitals (name, address, phone, type, emergency_available, lat, lng, is_active)
-select 'SAMPLE - Jaypee Hospital, Noida', 'Sector 128, Noida, Uttar Pradesh 201304', '+911204752000', 'Multi-speciality', true, 28.4750, 77.3110, true
-where not exists (select 1 from public.hospitals where name = 'SAMPLE - Jaypee Hospital, Noida');
+select 'SAMPLE - Bandra Nursing Home', 'SV Road, Bandra West, Mumbai 400050', '+912212345680', 'Nursing Home', true, 19.0547, 72.8407, true
+where not exists (select 1 from public.hospitals where name = 'SAMPLE - Bandra Nursing Home');
 
 insert into public.hospitals (name, address, phone, type, emergency_available, lat, lng, is_active)
-select 'SAMPLE - Kailash Hospital, Noida', 'Sector 27, Noida, Uttar Pradesh 201301', '+911204514000', 'Multi-speciality', true, 28.5690, 77.3220, true
-where not exists (select 1 from public.hospitals where name = 'SAMPLE - Kailash Hospital, Noida');
+select 'SAMPLE - Borivali Community Hospital', 'Borivali West, Mumbai 400092', '+912212345681', 'General Hospital', true, 19.2291, 72.8568, true
+where not exists (select 1 from public.hospitals where name = 'SAMPLE - Borivali Community Hospital');
 
 insert into public.hospitals (name, address, phone, type, emergency_available, lat, lng, is_active)
-select 'SAMPLE - Max Super Speciality Hospital, Vaishali', 'Vaishali, Ghaziabad, Uttar Pradesh 201012', '+911204771000', 'Multi-speciality', true, 28.6600, 77.3300, true
-where not exists (select 1 from public.hospitals where name = 'SAMPLE - Max Super Speciality Hospital, Vaishali');
+select 'SAMPLE - Chembur Emergency Hospital', 'Chembur, Mumbai 400071', '+912212345682', 'Emergency Care', true, 19.0625, 72.9013, true
+where not exists (select 1 from public.hospitals where name = 'SAMPLE - Chembur Emergency Hospital');
 
 insert into public.hospitals (name, address, phone, type, emergency_available, lat, lng, is_active)
-select 'SAMPLE - Columbia Asia Hospital, Ghaziabad', 'NH-9, Ghaziabad, Uttar Pradesh 201009', '+911204788000', 'Multi-speciality', true, 28.6670, 77.4070, true
-where not exists (select 1 from public.hospitals where name = 'SAMPLE - Columbia Asia Hospital, Ghaziabad');
+select 'SAMPLE - Vashi Multi Speciality Hospital', 'Vashi, Navi Mumbai 400703', '+912227345678', 'Multi-speciality', true, 19.0632, 72.9987, true
+where not exists (select 1 from public.hospitals where name = 'SAMPLE - Vashi Multi Speciality Hospital');
 
 insert into public.hospitals (name, address, phone, type, emergency_available, lat, lng, is_active)
-select 'SAMPLE - Sharda Hospital, Greater Noida', 'Knowledge Park III, Greater Noida, Uttar Pradesh 201310', '+911203890000', 'Teaching Hospital', true, 28.4720, 77.4940, true
-where not exists (select 1 from public.hospitals where name = 'SAMPLE - Sharda Hospital, Greater Noida');
+select 'SAMPLE - Thane District Hospital', 'Thane West, Thane 400602', '+912227345679', 'Government Hospital', true, 19.1859, 72.9755, true
+where not exists (select 1 from public.hospitals where name = 'SAMPLE - Thane District Hospital');
 
 insert into public.hospitals (name, address, phone, type, emergency_available, lat, lng, is_active)
-select 'SAMPLE - AIIMS, New Delhi', 'Ansari Nagar, New Delhi, Delhi 110029', '+911126588900', 'Government Hospital', true, 28.5670, 77.2100, true
-where not exists (select 1 from public.hospitals where name = 'SAMPLE - AIIMS, New Delhi');
-
-insert into public.hospitals (name, address, phone, type, emergency_available, lat, lng, is_active)
-select 'SAMPLE - Sir Ganga Ram Hospital, New Delhi', 'Rajender Nagar, New Delhi, Delhi 110060', '+911125780000', 'Multi-speciality', true, 28.6340, 77.1880, true
-where not exists (select 1 from public.hospitals where name = 'SAMPLE - Sir Ganga Ram Hospital, New Delhi');
-
-insert into public.hospitals (name, address, phone, type, emergency_available, lat, lng, is_active)
-select 'SAMPLE - BLK Super Speciality Hospital, New Delhi', 'Pusa Road, New Delhi, Delhi 110005', '+911130430000', 'Multi-speciality', true, 28.6270, 77.1870, true
-where not exists (select 1 from public.hospitals where name = 'SAMPLE - BLK Super Speciality Hospital, New Delhi');
+select 'SAMPLE - Kalyan General Hospital', 'Kalyan West, Kalyan 421301', '+912512345678', 'General Hospital', true, 19.2351, 73.1302, true
+where not exists (select 1 from public.hospitals where name = 'SAMPLE - Kalyan General Hospital');
