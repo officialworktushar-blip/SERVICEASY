@@ -88,13 +88,15 @@ export function BookingWizard({
   supportPhone,
   razorpayKeyId,
   resume,
-  initialCategoryId
+  initialCategoryId,
+  initialHospital
 }: {
   categories: BookingCategory[];
   supportPhone: string;
   razorpayKeyId: string;
   resume?: { token: string; amountInr: number; customerName: string } | null;
   initialCategoryId?: string | null;
+  initialHospital?: { id: string; name: string } | null;
 }) {
   const [draft, setDraft] = useState<BookingDraft>(emptyBookingDraft);
   const [hydrated, setHydrated] = useState(false);
@@ -109,18 +111,21 @@ export function BookingWizard({
     if (initializedRef.current) return;
     initializedRef.current = true;
     const restored = restoreDraft();
+    const seeded = initialHospital
+      ? { ...restored, hospitalId: initialHospital.id, hospitalName: initialHospital.name }
+      : restored;
     if (resume) {
-      setDraft({ ...restored, currentStep: 5, trackingToken: resume.token });
-    } else if (initialCategoryId && !restored.categoryId) {
+      setDraft({ ...seeded, currentStep: 5, trackingToken: resume.token });
+    } else if (initialCategoryId && !seeded.categoryId) {
       const byId = categories.find((c) => c.id === initialCategoryId);
       const bySlug = categories.find((c) => c.slug === initialCategoryId);
       const resolved = byId?.id ?? bySlug?.id ?? null;
-      setDraft({ ...restored, categoryId: resolved ?? restored.categoryId });
+      setDraft({ ...seeded, categoryId: resolved ?? seeded.categoryId });
     } else {
-      setDraft(restored);
+      setDraft(seeded);
     }
     setHydrated(true);
-  }, [categories, initialCategoryId, resume]);
+  }, [categories, initialCategoryId, initialHospital, resume]);
 
   useEffect(() => {
     if (!hydrated) return;

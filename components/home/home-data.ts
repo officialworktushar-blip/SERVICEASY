@@ -10,8 +10,8 @@ export type HomeHospital = {
   name: string;
   type: string;
   emergency_available: boolean;
-  lat: number;
-  lng: number;
+  lat: number | null;
+  lng: number | null;
   address: string;
 };
 

@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import L from 'leaflet';
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { toLatLngTuple } from '@/lib/maps/coords';
 import type { LatLng } from '@/src/lib/maps/types';
 import { cn } from '@/lib/utils';
 
@@ -14,6 +16,8 @@ export type MapMarker = {
   variant?: 'ambulance' | 'available' | 'hospital' | 'pickup' | 'offline' | 'busy' | 'cluster';
   heading?: number | null;
   draggable?: boolean;
+  selected?: boolean;
+  popup?: ReactNode;
 };
 
 export type MapPolyline = {
@@ -32,6 +36,9 @@ type LeafletMapProps = {
   onMarkerDragEnd?: (id: string, position: LatLng) => void;
   onMarkerClick?: (id: string) => void;
   fitTo?: LatLng[];
+  focus?: LatLng | null;
+  focusZoom?: number;
+  focusMarkerId?: string | null;
 };
 
 const markerPaths: Record<NonNullable<MapMarker['variant']>, string> = {
@@ -44,21 +51,23 @@ const markerPaths: Record<NonNullable<MapMarker['variant']>, string> = {
   offline: '<path d="M5 12h14"/>'
 };
 
-function markerIcon(variant: MapMarker['variant'], heading?: number | null) {
-  const key = variant || 'ambulance';
+function markerIcon(marker: MapMarker) {
+  const key = marker.variant || 'ambulance';
   const canRotate = key === 'ambulance' || key === 'available' || key === 'busy';
   const degrees =
-    canRotate && typeof heading === 'number' && Number.isFinite(heading)
-      ? Math.round(((heading % 360) + 360) % 360)
+    canRotate && typeof marker.heading === 'number' && Number.isFinite(marker.heading)
+      ? Math.round(((marker.heading % 360) + 360) % 360)
       : 0;
   const style = degrees ? ` style="transform: rotate(${degrees}deg)"` : '';
+  const selectedClass = marker.selected ? ' serviceasy-marker--selected' : '';
+  const size = marker.selected ? 40 : 32;
 
   return L.divIcon({
     className: '',
-    html: `<div class="serviceasy-marker serviceasy-marker--${key}"${style}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${markerPaths[key]}</svg></div>`,
-    iconSize: [32, 32],
-    iconAnchor: [16, 16],
-    popupAnchor: [0, -18]
+    html: `<div class="serviceasy-marker serviceasy-marker--${key}${selectedClass}"${style}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${markerPaths[key]}</svg></div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    popupAnchor: [0, -(size / 2 + 2)]
   });
 }
 
@@ -115,7 +124,7 @@ function BoundsUpdater({ points }: { points?: LatLng[] }) {
   useEffect(() => {
     const stablePoints = latestPoints.current;
     if (!stablePoints || stablePoints.length < 2) return;
-    const bounds = L.latLngBounds(stablePoints.map((point) => [point.lat, point.lng]));
+    const bounds = L.latLngBounds(stablePoints.map(toLatLngTuple));
     map.fitBounds(bounds, { padding: [48, 48], maxZoom: 15 });
   }, [map, pointsKey]);
   return null;
@@ -123,9 +132,52 @@ function BoundsUpdater({ points }: { points?: LatLng[] }) {
 
 function CenterUpdater({ center }: { center: LatLng }) {
   const map = useMap();
+  const lat = center.lat;
+  const lng = center.lng;
   useEffect(() => {
-    map.setView([center.lat, center.lng], map.getZoom(), { animate: true });
-  }, [center.lat, center.lng, map]);
+    map.setView([lat, lng], map.getZoom(), { animate: true });
+  }, [map, lat, lng]);
+  return null;
+}
+
+function FocusFlyTo({
+  position,
+  markerId,
+  markerRefs,
+  zoom
+}: {
+  position: LatLng | null | undefined;
+  markerId: string | null | undefined;
+  markerRefs: RefObject<Map<string, L.Marker>>;
+  zoom: number;
+}) {
+  const map = useMap();
+  const lat = position?.lat;
+  const lng = position?.lng;
+
+  useEffect(() => {
+    if (lat === undefined || lng === undefined) return;
+    map.flyTo([lat, lng], zoom);
+    const marker = markerId ? markerRefs.current?.get(markerId) : undefined;
+    marker?.openPopup();
+  }, [map, lat, lng, markerId, markerRefs, zoom]);
+  return null;
+}
+
+function MapSizeKeeper() {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    const invalidate = () => map.invalidateSize();
+    invalidate();
+    const timer = window.setTimeout(invalidate, 250);
+    const observer = new ResizeObserver(invalidate);
+    observer.observe(container);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [map]);
   return null;
 }
 
@@ -138,9 +190,13 @@ export default function LeafletMap({
   onPick,
   onMarkerDragEnd,
   onMarkerClick,
-  fitTo
+  fitTo,
+  focus,
+  focusZoom = 15,
+  focusMarkerId
 }: LeafletMapProps) {
   const visibleMarkers = spreadDuplicateMarkers(markers);
+  const markerRefs = useRef(new Map<string, L.Marker>());
 
   return (
     <MapContainer
@@ -156,18 +212,27 @@ export default function LeafletMap({
       <ClickHandler onPick={onPick} />
       <CenterUpdater center={center} />
       <BoundsUpdater points={fitTo} />
+      <FocusFlyTo position={focus} markerId={focusMarkerId} markerRefs={markerRefs} zoom={focusZoom} />
+      <MapSizeKeeper />
       {polylines.map((line) => (
         <Polyline
           key={line.id}
-          positions={line.points.map((point) => [point.lat, point.lng])}
+          positions={line.points.map(toLatLngTuple)}
           pathOptions={{ color: line.color || '#d7263d', weight: 4, opacity: 0.8 }}
         />
       ))}
       {visibleMarkers.map((marker) => (
         <Marker
           key={marker.id}
-          position={[marker.position.lat, marker.position.lng]}
-          icon={markerIcon(marker.variant, marker.heading)}
+          ref={(instance) => {
+            if (instance) {
+              markerRefs.current.set(marker.id, instance);
+            } else {
+              markerRefs.current.delete(marker.id);
+            }
+          }}
+          position={toLatLngTuple(marker.position)}
+          icon={markerIcon(marker)}
           draggable={marker.draggable}
           eventHandlers={{
             click() {
@@ -181,10 +246,14 @@ export default function LeafletMap({
             }
           }}
         >
-          {(marker.label || marker.detail) && (
+          {(marker.popup || marker.label || marker.detail) && (
             <Popup>
-              <strong className="block text-sm">{marker.label}</strong>
-              {marker.detail && <span className="text-xs text-slate-600">{marker.detail}</span>}
+              {marker.popup ?? (
+                <>
+                  {marker.label && <strong className="block text-sm">{marker.label}</strong>}
+                  {marker.detail && <span className="text-xs text-slate-600">{marker.detail}</span>}
+                </>
+              )}
             </Popup>
           )}
         </Marker>

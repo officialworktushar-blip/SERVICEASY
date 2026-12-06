@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
+import { parseLatLng } from '@/lib/maps/coords';
 import { LocationPicker, MapView, type MapMarker, type PickedLocation } from '@/src/components/map';
 import { nearbySchema, type NearbyHospital } from '../types';
 import { StepActions } from '../step-actions';
@@ -97,23 +98,41 @@ export function HospitalStep({
 
   const markers: MapMarker[] = [
     { id: 'pickup', position: pickupPosition, label: 'Pickup', variant: 'pickup' },
-    ...filtered.slice(0, 30).map((hospital) => ({
-      id: hospital.id,
-      position: { lat: hospital.lat, lng: hospital.lng },
-      label: hospital.name,
-      detail: `${hospital.distance_km} km away`,
-      variant: 'hospital' as const
-    }))
+    ...filtered.slice(0, 30).flatMap((hospital) => {
+      const position = parseLatLng(hospital);
+      if (!position) return [];
+      return [
+        {
+          id: hospital.id,
+          position,
+          label: hospital.name,
+          detail: `${hospital.distance_km} km away`,
+          variant: 'hospital' as const,
+          selected: hospital.id === selectedHospitalId
+        }
+      ];
+    })
   ];
 
   if (manualMode && manualDestination.lat !== null && manualDestination.lng !== null) {
-    markers.push({
-      id: 'manual-destination',
-      position: { lat: manualDestination.lat, lng: manualDestination.lng },
-      label: 'Selected destination',
-      variant: 'hospital'
-    });
+    const position = parseLatLng(manualDestination);
+    if (position) {
+      markers.push({
+        id: 'manual-destination',
+        position,
+        label: 'Selected destination',
+        variant: 'hospital',
+        selected: true
+      });
+    }
   }
+
+  const selectedHospital = hospitals.find((hospital) => hospital.id === selectedHospitalId) ?? null;
+  const focusPosition = selectedHospital
+    ? parseLatLng(selectedHospital)
+    : manualMode
+      ? parseLatLng(manualDestination)
+      : null;
 
   const ready = selectedHospitalId
     ? true
@@ -133,7 +152,13 @@ export function HospitalStep({
         <MapView
           center={pickupPosition}
           markers={markers}
-          fitTo={[pickupPosition, ...filtered.slice(0, 8).map((hospital) => ({ lat: hospital.lat, lng: hospital.lng }))]}
+          fitTo={[pickupPosition, ...filtered.slice(0, 8).flatMap((hospital) => {
+            const position = parseLatLng(hospital);
+            return position ? [position] : [];
+          })]}
+          focus={focusPosition}
+          focusZoom={15}
+          focusMarkerId={selectedHospitalId ?? (manualMode ? 'manual-destination' : null)}
           className="h-64"
         />
 

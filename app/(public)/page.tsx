@@ -14,6 +14,7 @@ import {
   WhyChoose
 } from '@/components/home';
 import { FALLBACK_CATEGORIES, type HomeCategory, type HomeHospital } from '@/components/home/home-data';
+import { parsePublicHospitals } from '@/lib/hospitals';
 import { SITE_CONFIG } from '@/lib/config';
 import { publicEnv } from '@/lib/env';
 import { createClient } from '@/lib/supabase/server';
@@ -73,25 +74,22 @@ async function loadCategories(): Promise<HomeCategory[]> {
 async function loadHospitals(): Promise<HomeHospital[]> {
   try {
     const supabase = createClient();
-    const { data, error } = await supabase
-      .from('hospitals')
-      .select('id, name, type, emergency_available, lat, lng, address')
-      .eq('is_active', true)
-      .order('name', { ascending: true })
-      .limit(6);
+    const { data, error } = await supabase.rpc('get_public_hospitals');
     if (error) {
       console.error('Home hospitals load failed', error);
       return [];
     }
-    return (data ?? []).map((row) => ({
-      id: row.id,
-      name: row.name,
-      type: row.type,
-      emergency_available: Boolean(row.emergency_available),
-      lat: Number(row.lat),
-      lng: Number(row.lng),
-      address: row.address
-    }));
+    return parsePublicHospitals(data)
+      .slice(0, 6)
+      .map((row) => ({
+        id: row.id,
+        name: row.name,
+        type: row.type,
+        emergency_available: row.emergency_available,
+        lat: row.lat,
+        lng: row.lng,
+        address: row.address
+      }));
   } catch (error) {
     console.error('Home hospitals load failed', error);
     return [];

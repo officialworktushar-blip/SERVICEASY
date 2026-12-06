@@ -21,6 +21,9 @@ export type MapViewProps = {
   onMarkerDragEnd?: (id: string, position: LatLng) => void;
   onMarkerClick?: (id: string) => void;
   fitTo?: LatLng[];
+  focus?: LatLng | null;
+  focusZoom?: number;
+  focusMarkerId?: string | null;
 };
 
 export function MapView({ className, ...props }: MapViewProps) {

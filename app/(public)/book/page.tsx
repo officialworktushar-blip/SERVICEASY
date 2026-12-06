@@ -18,7 +18,7 @@ const resumeSchema = z.object({
 export default async function BookPage({
   searchParams
 }: {
-  searchParams: { resume?: string | string[]; category?: string | string[] };
+  searchParams: { resume?: string | string[]; category?: string | string[]; hospital?: string | string[] };
 }) {
   const supabase = createClient();
   const { data: rows } = await supabase
@@ -64,6 +64,18 @@ export default async function BookPage({
       ? (categories.find((c) => c.id === rawCategory || c.slug === rawCategory)?.id ?? null)
       : null;
 
+  const rawHospital = Array.isArray(searchParams.hospital) ? searchParams.hospital[0] : searchParams.hospital;
+  let initialHospital: { id: string; name: string } | null = null;
+  if (rawHospital && z.string().uuid().safeParse(rawHospital).success) {
+    const { data: hospital } = await supabase
+      .from('hospitals')
+      .select('id, name')
+      .eq('id', rawHospital)
+      .eq('is_active', true)
+      .maybeSingle();
+    if (hospital) initialHospital = { id: hospital.id, name: hospital.name };
+  }
+
   return (
     <main className="container py-6 sm:py-10">
       <BookingWizard
@@ -72,6 +84,7 @@ export default async function BookPage({
         razorpayKeyId={publicEnv.razorpayKeyId}
         resume={resume}
         initialCategoryId={initialCategoryId}
+        initialHospital={initialHospital}
       />
     </main>
   );

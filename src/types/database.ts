@@ -617,6 +617,19 @@ export interface Database {
           distance_km: number;
         }[];
       };
+      get_public_hospitals: {
+        Args: Record<string, never>;
+        Returns: {
+          id: string;
+          name: string;
+          address: string;
+          phone: string | null;
+          type: string;
+          emergency_available: boolean;
+          lat: number | null;
+          lng: number | null;
+        }[];
+      };
       find_nearby_responders: {
         Args: { p_booking_id: string; p_radius_km: number; p_limit?: number };
         Returns: {

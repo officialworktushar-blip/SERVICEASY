@@ -7,6 +7,7 @@ import { Crosshair, MapPin, Navigation, Radio } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MapSkeleton } from '@/components/shared/state';
 import type { MapMarker } from '@/src/components/map';
+import { parseLatLng } from '@/lib/maps/coords';
 import type { LatLng } from '@/src/lib/maps/types';
 import type { HomeHospital } from '@/components/home/home-data';
 
@@ -38,13 +39,21 @@ export function LiveMapPreview({ hospitals }: LiveMapPreviewProps) {
   }, []);
 
   const markers = useMemo<MapMarker[]>(() => {
-    const hospitalMarkers: MapMarker[] = hospitals.slice(0, 5).map((h) => ({
-      id: `hospital-${h.id}`,
-      position: { lat: h.lat, lng: h.lng },
-      label: h.name,
-      detail: h.emergency_available ? 'Emergency available' : h.type,
-      variant: 'hospital'
-    }));
+    const hospitalMarkers: MapMarker[] = hospitals
+      .slice(0, 5)
+      .flatMap((h) => {
+        const position = parseLatLng(h);
+        if (!position) return [];
+        return [
+          {
+            id: `hospital-${h.id}`,
+            position,
+            label: h.name,
+            detail: h.emergency_available ? 'Emergency available' : h.type,
+            variant: 'hospital' as const
+          }
+        ];
+      });
     const ambulanceMarkers: MapMarker[] = DEMO_AMBULANCES.map((a) => ({
       id: a.id,
       position: a.position,
