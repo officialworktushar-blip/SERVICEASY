@@ -1,9 +1,6 @@
 
 > serviceasy@0.1.0 typecheck
-> tsc --noEmit
+> node -e "require('fs').rmSync('.next/types',{recursive:true,force:true})" && tsc --noEmit
 
-components/booking/steps/hospital-step.tsx(53,11): error TS2322: Type 'number | null' is not assignable to type 'number'.
-  Type 'null' is not assignable to type 'number'.
-components/booking/steps/hospital-step.tsx(54,11): error TS2322: Type 'number | null' is not assignable to type 'number'.
-  Type 'null' is not assignable to type 'number'.
-components/track/booking-tracker.tsx(379,23): error TS2339: Property 'clipboard' does not exist on type 'never'.
+lib/admin/responders.ts(111,7): error TS2322: Type '{ id: string; category_id: string; vehicle_number: string; responder_id: string | null; station_address: string | null; station_lat: number; station_lng: number; station_location: string | null; is_active: boolean; created_at: string; updated_at: string; } | null' is not assignable to type '{ id: string; category_id: string; vehicle_number: string; responder_id: string | null; station_address: string | null; station_lat: number; station_lng: number; station_location: string | null; ... 15 more ...; updated_at: string; } | null'.
+  Type '{ id: string; category_id: string; vehicle_number: string; responder_id: string | null; station_address: string | null; station_lat: number; station_lng: number; station_location: string | null; is_active: boolean; created_at: string; updated_at: string; }' is missing the following properties from type '{ id: string; category_id: string; vehicle_number: string; responder_id: string | null; station_address: string | null; station_lat: number; station_lng: number; station_location: string | null; ... 15 more ...; updated_at: string; }': vendor_id, model, year, equipment, and 9 more.

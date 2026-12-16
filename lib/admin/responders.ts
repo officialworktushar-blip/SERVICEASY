@@ -8,12 +8,29 @@ type ProfileRow = Database['public']['Tables']['profiles']['Row'];
 type CategoryRow = Database['public']['Tables']['ambulance_categories']['Row'];
 type AmbulanceRow = Database['public']['Tables']['ambulances']['Row'];
 
+// Narrow projection of public.ambulances returned by the select below.
+// Pick keeps this in sync with the query and immune to future column additions.
+type ResponderAmbulance = Pick<
+  AmbulanceRow,
+  | 'id'
+  | 'category_id'
+  | 'vehicle_number'
+  | 'responder_id'
+  | 'station_address'
+  | 'station_lat'
+  | 'station_lng'
+  | 'station_location'
+  | 'is_active'
+  | 'created_at'
+  | 'updated_at'
+>;
+
 export type ResponderAdminDetailData = {
   responder: ResponderRow;
   profile: ProfileRow | null;
   email: string | null;
   category: CategoryRow | null;
-  ambulance: AmbulanceRow | null;
+  ambulance: ResponderAmbulance | null;
 };
 
 export type GetResponderByIdResult =
