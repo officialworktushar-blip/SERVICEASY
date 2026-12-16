@@ -14,7 +14,11 @@ values
   ('radii', '{"initial_km": 5, "step_km": 5, "max_km": 20, "expand_every_seconds": 60}'::jsonb, 'Dispatch search radii and expansion interval.'),
   ('notify_count', '{"count": 5}'::jsonb, 'Number of nearest responders notified at once.'),
   ('accept_timeout_seconds', '{"seconds": 60}'::jsonb, 'Time a responder has to accept before the request expires.'),
-  ('support_phone', '{"number": "+910000000000"}'::jsonb, 'Customer support and emergency contact number.')
+  ('support_phone', '{"number": "+910000000000"}'::jsonb, 'Customer support and emergency contact number.'),
+  ('vendor_offer_count', '{"count": 5}'::jsonb, 'Number of nearest eligible vendors offered a booking at once.'),
+  ('vendor_offer_timeout_seconds', '{"seconds": 60}'::jsonb, 'Time a vendor has to accept a booking offer before it expires.'),
+  ('ambulance_location_fresh_seconds', '{"seconds": 120}'::jsonb, 'Maximum age of ambulance live location before dispatch falls back to station location.'),
+  ('ambulance_stale_minutes', '{"minutes": 10}'::jsonb, 'Minutes without an ambulance location update before a live-tracked ambulance is marked offline.')
 on conflict (key) do nothing;
 
 insert into public.hospitals (name, address, phone, type, emergency_available, lat, lng, is_active)

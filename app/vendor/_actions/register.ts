@@ -1,0 +1,155 @@
+'use server';
+
+import type { VendorRegisterResult } from '@/lib/action-result';
+import { friendlyAuthError } from '@/lib/auth';
+import { errorFieldValue } from '@/lib/error-fields';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
+import { vendorRegisterSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
+
+function logRegistrationFailure(step: string, userId: string | null, error: unknown) {
+  console.error('[vendor/register] failure', {
+    step,
+    userId,
+    message: error instanceof Error ? error.message : String(error),
+    code: errorFieldValue(error, 'code'),
+    details: errorFieldValue(error, 'details'),
+    hint: errorFieldValue(error, 'hint'),
+    statusCode: errorFieldValue(error, 'statusCode')
+  });
+}
+
+async function rollbackSignup(
+  admin: ReturnType<typeof createAdminClient>,
+  supabase: ReturnType<typeof createClient>,
+  userId: string
+) {
+  const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+  if (deleteError) logRegistrationFailure('auth.deleteUser_rollback', userId, deleteError);
+
+  const { error: signOutError } = await supabase.auth.signOut();
+  if (signOutError) logRegistrationFailure('auth.signOut_rollback', userId, signOutError);
+}
+
+export async function registerVendorAction(input: {
+  businessName: string;
+  ownerName: string;
+  phone: string;
+  email: string;
+  password: string;
+  city: string;
+  address: string;
+  gstNo?: string | null;
+}): Promise<VendorRegisterResult> {
+  const parsed = vendorRegisterSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: zodMessage(parsed.error),
+      error: zodMessage(parsed.error),
+      fieldErrors: zodFieldErrors(parsed.error)
+    };
+  }
+
+  const values = parsed.data;
+  const supabase = createClient();
+  let admin: ReturnType<typeof createAdminClient>;
+  try {
+    admin = createAdminClient();
+  } catch (error) {
+    logRegistrationFailure('admin.createClient', null, error);
+    return { ok: false, message: 'Registration is unavailable right now. Please try again.' };
+  }
+
+  const { data, error } = await supabase.auth.signUp({
+    email: values.email,
+    password: values.password,
+    options: {
+      data: {
+        role: 'vendor',
+        full_name: values.ownerName,
+        phone: values.phone,
+        business_name: values.businessName
+      }
+    }
+  });
+
+  if (error) {
+    logRegistrationFailure('auth.signUp', null, error);
+    return { ok: false, message: friendlyAuthError(error.message), error: friendlyAuthError(error.message) };
+  }
+
+  const user = data.user;
+  if (!user) {
+    logRegistrationFailure('auth.signUp', null, new Error('Sign up returned no user'));
+    return { ok: false, message: 'Registration could not be completed. Please try again.' };
+  }
+
+  if (user.identities && user.identities.length === 0) {
+    logRegistrationFailure('auth.signUp', user.id, new Error('Email address already registered'));
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) logRegistrationFailure('auth.signOut_duplicate', user.id, signOutError);
+    return {
+      ok: false,
+      message: 'An account with this email already exists. Please sign in instead.'
+    };
+  }
+
+  const { error: profileError } = await admin
+    .from('profiles')
+    .upsert(
+      {
+        id: user.id,
+        role: 'vendor',
+        full_name: values.ownerName,
+        phone: values.phone
+      },
+      { onConflict: 'id' }
+    );
+
+  if (profileError) {
+    logRegistrationFailure('profiles.upsert', user.id, profileError);
+    await rollbackSignup(admin, supabase, user.id);
+    return {
+      ok: false,
+      message: 'Your account could not be saved. Please try again.'
+    };
+  }
+
+  const { error: vendorError } = await admin
+    .from('vendors')
+    .upsert(
+      {
+        profile_id: user.id,
+        business_name: values.businessName,
+        owner_name: values.ownerName,
+        phone: values.phone,
+        email: values.email,
+        address: values.address,
+        city: values.city,
+        gst_no: values.gstNo ?? null,
+        documents: {},
+        approval_status: 'pending'
+      },
+      { onConflict: 'profile_id' }
+    );
+
+  if (vendorError) {
+    logRegistrationFailure('vendors.upsert', user.id, vendorError);
+    await rollbackSignup(admin, supabase, user.id);
+    return {
+      ok: false,
+      message: 'Your vendor profile could not be saved. Please try again.'
+    };
+  }
+
+  const needsConfirmation = !data.session;
+  return {
+    ok: true,
+    message: needsConfirmation
+      ? 'Check your email to confirm your account, then upload your documents for approval.'
+      : 'Registration complete. Upload your documents for approval.',
+    needsConfirmation,
+    redirectTo: needsConfirmation ? null : '/vendor/profile'
+  };
+}

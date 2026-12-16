@@ -1,4 +1,5 @@
 import type {
+  AmbulanceEquipment,
   ApprovalStatus,
   BookingStatus,
   PaymentStatus,
@@ -8,6 +9,7 @@ import type {
 } from '@/lib/enums';
 
 export type {
+  AmbulanceEquipment,
   ApprovalStatus,
   BookingStatus,
   PaymentStatus,
@@ -144,6 +146,63 @@ export interface Database {
         };
         Relationships: [];
       };
+      vendors: {
+        Row: {
+          id: string;
+          profile_id: string;
+          business_name: string;
+          owner_name: string;
+          phone: string;
+          email: string | null;
+          address: string | null;
+          city: string | null;
+          gst_no: string | null;
+          documents: Json;
+          approval_status: ApprovalStatus;
+          rejection_reason: string | null;
+          approved_at: string | null;
+          rejected_at: string | null;
+          approved_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          profile_id: string;
+          business_name: string;
+          owner_name: string;
+          phone: string;
+          email?: string | null;
+          address?: string | null;
+          city?: string | null;
+          gst_no?: string | null;
+          documents?: Json;
+          approval_status?: ApprovalStatus;
+          rejection_reason?: string | null;
+          approved_at?: string | null;
+          rejected_at?: string | null;
+          approved_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          business_name?: string;
+          owner_name?: string;
+          phone?: string;
+          email?: string | null;
+          address?: string | null;
+          city?: string | null;
+          gst_no?: string | null;
+          documents?: Json;
+          approval_status?: ApprovalStatus;
+          rejection_reason?: string | null;
+          approved_at?: string | null;
+          rejected_at?: string | null;
+          approved_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       ambulances: {
         Row: {
           id: string;
@@ -155,6 +214,19 @@ export interface Database {
           station_lng: number;
           station_location: string | null;
           is_active: boolean;
+          vendor_id: string | null;
+          model: string | null;
+          year: number | null;
+          equipment: string[];
+          driver_name: string | null;
+          driver_phone: string | null;
+          driver_profile_id: string | null;
+          documents: Json;
+          verification_status: ApprovalStatus;
+          rejection_reason: string | null;
+          availability: ResponderStatus;
+          created_by: string | null;
+          rc_number: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -168,6 +240,19 @@ export interface Database {
           station_lng: number;
           station_location?: string | null;
           is_active?: boolean;
+          vendor_id?: string | null;
+          model?: string | null;
+          year?: number | null;
+          equipment?: string[];
+          driver_name?: string | null;
+          driver_phone?: string | null;
+          driver_profile_id?: string | null;
+          documents?: Json;
+          verification_status?: ApprovalStatus;
+          rejection_reason?: string | null;
+          availability?: ResponderStatus;
+          created_by?: string | null;
+          rc_number?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -180,7 +265,86 @@ export interface Database {
           station_lng?: number;
           station_location?: string | null;
           is_active?: boolean;
+          vendor_id?: string | null;
+          model?: string | null;
+          year?: number | null;
+          equipment?: string[];
+          driver_name?: string | null;
+          driver_phone?: string | null;
+          driver_profile_id?: string | null;
+          documents?: Json;
+          verification_status?: ApprovalStatus;
+          rejection_reason?: string | null;
+          availability?: ResponderStatus;
+          created_by?: string | null;
+          rc_number?: string | null;
           updated_at?: string;
+        };
+        Relationships: [];
+      };
+      ambulance_locations: {
+        Row: {
+          ambulance_id: string;
+          lat: number;
+          lng: number;
+          location: string | null;
+          heading: number | null;
+          speed: number | null;
+          accuracy: number | null;
+          updated_at: string;
+        };
+        Insert: {
+          ambulance_id: string;
+          lat: number;
+          lng: number;
+          location?: string | null;
+          heading?: number | null;
+          speed?: number | null;
+          accuracy?: number | null;
+          updated_at?: string;
+        };
+        Update: {
+          lat?: number;
+          lng?: number;
+          location?: string | null;
+          heading?: number | null;
+          speed?: number | null;
+          accuracy?: number | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      ambulance_location_history: {
+        Row: {
+          id: string;
+          ambulance_id: string;
+          lat: number;
+          lng: number;
+          location: string | null;
+          heading: number | null;
+          speed: number | null;
+          accuracy: number | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          ambulance_id: string;
+          lat: number;
+          lng: number;
+          location?: string | null;
+          heading?: number | null;
+          speed?: number | null;
+          accuracy?: number | null;
+          created_at?: string;
+        };
+        Update: {
+          ambulance_id?: string;
+          lat?: number;
+          lng?: number;
+          location?: string | null;
+          heading?: number | null;
+          speed?: number | null;
+          accuracy?: number | null;
         };
         Relationships: [];
       };
@@ -315,6 +479,8 @@ export interface Database {
           booking_fee: number;
           status: BookingStatus;
           assigned_responder_id: string | null;
+          assigned_vendor_id: string | null;
+          assigned_ambulance_id: string | null;
           search_radius_km: number;
           search_started_at: string | null;
           accepted_at: string | null;
@@ -349,6 +515,8 @@ export interface Database {
           booking_fee?: number;
           status?: BookingStatus;
           assigned_responder_id?: string | null;
+          assigned_vendor_id?: string | null;
+          assigned_ambulance_id?: string | null;
           search_radius_km?: number;
           search_started_at?: string | null;
           accepted_at?: string | null;
@@ -380,6 +548,8 @@ export interface Database {
           booking_fee?: number;
           status?: BookingStatus;
           assigned_responder_id?: string | null;
+          assigned_vendor_id?: string | null;
+          assigned_ambulance_id?: string | null;
           search_radius_km?: number;
           search_started_at?: string | null;
           accepted_at?: string | null;
@@ -398,7 +568,10 @@ export interface Database {
         Row: {
           id: string;
           booking_id: string;
-          responder_id: string;
+          responder_id: string | null;
+          vendor_id: string | null;
+          suggested_ambulance_id: string | null;
+          ambulance_id: string | null;
           status: RequestStatus;
           distance_km: number;
           sent_at: string;
@@ -408,7 +581,10 @@ export interface Database {
         Insert: {
           id?: string;
           booking_id: string;
-          responder_id: string;
+          responder_id?: string | null;
+          vendor_id?: string | null;
+          suggested_ambulance_id?: string | null;
+          ambulance_id?: string | null;
           status?: RequestStatus;
           distance_km?: number;
           sent_at?: string;
@@ -416,6 +592,10 @@ export interface Database {
           responded_at?: string | null;
         };
         Update: {
+          responder_id?: string | null;
+          vendor_id?: string | null;
+          suggested_ambulance_id?: string | null;
+          ambulance_id?: string | null;
           status?: RequestStatus;
           distance_km?: number;
           expires_at?: string | null;
@@ -599,6 +779,14 @@ export interface Database {
         Args: Record<string, never>;
         Returns: boolean;
       };
+      is_vendor: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      current_vendor_id: {
+        Args: Record<string, never>;
+        Returns: string | null;
+      };
       consume_rate_limit: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number };
         Returns: boolean;
@@ -664,6 +852,41 @@ export interface Database {
       };
       mark_stale_responders_offline: {
         Args: { p_seconds?: number | null };
+        Returns: number;
+      };
+      find_nearby_vendor_ambulances: {
+        Args: { p_booking_id: string; p_radius_km: number; p_limit?: number };
+        Returns: {
+          vendor_id: string;
+          ambulance_id: string;
+          distance_km: number;
+        }[];
+      };
+      accept_booking_by_vendor: {
+        Args: { p_booking_id: string; p_ambulance_id: string; p_vendor_id?: string | null };
+        Returns: Json;
+      };
+      update_trip_status_vendor: {
+        Args: {
+          p_booking_id: string;
+          p_new_status: BookingStatus;
+          p_actor_profile_id?: string | null;
+        };
+        Returns: Json;
+      };
+      upsert_ambulance_location: {
+        Args: {
+          p_ambulance_id: string;
+          p_lat: number;
+          p_lng: number;
+          p_heading?: number | null;
+          p_speed?: number | null;
+          p_accuracy?: number | null;
+        };
+        Returns: void;
+      };
+      mark_stale_ambulances_offline: {
+        Args: Record<string, never>;
         Returns: number;
       };
       create_booking: {
@@ -762,7 +985,10 @@ export interface Database {
 export type Profile = Database['public']['Tables']['profiles']['Row'];
 export type AmbulanceCategory = Database['public']['Tables']['ambulance_categories']['Row'];
 export type Responder = Database['public']['Tables']['responders']['Row'];
+export type Vendor = Database['public']['Tables']['vendors']['Row'];
 export type Ambulance = Database['public']['Tables']['ambulances']['Row'];
+export type AmbulanceLocation = Database['public']['Tables']['ambulance_locations']['Row'];
+export type AmbulanceLocationHistory = Database['public']['Tables']['ambulance_location_history']['Row'];
 export type ResponderLocation = Database['public']['Tables']['responder_locations']['Row'];
 export type Hospital = Database['public']['Tables']['hospitals']['Row'];
 export type Booking = Database['public']['Tables']['bookings']['Row'];

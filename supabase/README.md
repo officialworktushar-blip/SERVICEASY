@@ -20,11 +20,57 @@ Run these files in the Supabase SQL editor, in this exact order. Each file is st
 | 14 | `migrations/015_admin_operations.sql` | Adds admin-only reassignment/cancellation RPCs and refund idempotency keys. |
 | 15 | `migrations/016_security_hardening.sql` | Fixes role/approval self-escalation, tightens function grants, makes audit/rate-limit tables service-write only, and tightens Realtime token topics. |
 | 16 | `migrations/017_responder_moderation.sql` | Adds responder rejection reason and approval audit columns. |
-| 17 | `migrations/018_remove_air_ambulance.sql` | Deactivates the Air Ambulance category. |
-| 18 | `migrations/019_authenticated_grants.sql` | Restores table privileges for the `authenticated` role so admin actions stop failing with permission denied. |
-| 19 | `seed.sql` | Seeds 7 editable ambulance categories, default settings and 10 **SAMPLE** hospitals. |
+| 17 | `migrations/019_authenticated_grants.sql` | Restores table privileges for the `authenticated` role so admin actions stop failing with permission denied. |
+| 18 | `migrations/020_public_hospitals.sql` | Adds public hospitals RPC/policy. |
+| 19 | `migrations/021_vendor_role_enum.sql` | **Run this file ALONE and FIRST (before 022+).** Adds `vendor` to `user_role` enum. Postgres cannot use a new enum value in the same script, so never merge it with other files. |
+| 20 | `migrations/022_vendors.sql` | Creates `vendors` table, RLS, and `is_vendor()` / `current_vendor_id()` helpers. |
+| 21 | `migrations/023_vendor_ambulances_and_dispatch.sql` | Adds vendor-owned ambulance columns, `ambulance_locations`/history, booking vendor/ambulance assignment columns, vendor-level `booking_requests`, indexes, realtime publication. |
+| 22 | `migrations/024_vendor_dispatch_functions.sql` | Vendor dispatch/accept/trip/location RPCs (`find_nearby_vendor_ambulances`, `accept_booking_by_vendor`, `update_trip_status_vendor`, `upsert_ambulance_location`, `mark_stale_ambulances_offline`) and updates `get_booking_by_token` for vendor+ambulance tracking. |
+| 23 | `migrations/025_vendor_rls.sql` | RLS/grants for vendor/driver access to ambulances, locations, bookings, requests; vendor fleet write policies that cannot self-approve; reasserts storage owner policy. |
+| 24 | `migrations/026_vendor_settings.sql` | Seeds vendor dispatch settings (`vendor_offer_count`, `vendor_offer_timeout_seconds`, `ambulance_location_fresh_seconds`, `ambulance_stale_minutes`), extends the public safe-settings read policy, aligns `vendors.approved_by` FK to `profiles`, enforces `ambulance_locations.location` NOT NULL. |
+| 25 | `seed.sql` | Seeds ambulance categories, default settings (including vendor dispatch keys) and 10 **SAMPLE** hospitals. |
 
 `migrations/013_optional_cron.sql` is commented, optional, and not enabled in the current deployment. Run it only when Supabase `pg_cron` and `pg_net` should call the dispatch and stale-responder endpoints directly.
+
+`migrations/018_remove_air_ambulance.sql` is not present in this workspace snapshot; if it exists in your environment, run it in its original place before 019.
+
+`optional/reset_test_data.sql` is optional (NOT a migration). It clears test bookings/responders/vendors/ambulances with a loud warning header. Run manually only when you intend to wipe test data — never in production.
+
+## Post-run checks (vendor model)
+
+```sql
+-- enum value exists
+select enumlabel from pg_enum e join pg_type t on t.oid = e.enumtypid
+where t.typname = 'user_role' and enumlabel = 'vendor';
+
+-- new tables/columns
+select column_name from information_schema.columns
+where table_schema = 'public' and table_name = 'vendors' order by ordinal_position;
+select column_name from information_schema.columns
+where table_schema = 'public' and table_name = 'ambulances'
+  and column_name in ('vendor_id','verification_status','availability','driver_profile_id','rejection_reason','created_by');
+
+-- functions present with expected signatures
+select proname, pg_get_function_identity_arguments(oid) as args
+from pg_proc
+where pronamespace = 'public'::regnamespace
+  and proname in (
+    'is_vendor','current_vendor_id','find_nearby_vendor_ambulances',
+    'accept_booking_by_vendor','update_trip_status_vendor',
+    'upsert_ambulance_location','mark_stale_ambulances_offline'
+  )
+order by proname;
+
+-- settings seeded
+select key, value from public.settings
+where key in ('vendor_offer_count','vendor_offer_timeout_seconds',
+              'ambulance_location_fresh_seconds','ambulance_stale_minutes');
+
+-- realtime publication membership
+select tablename from pg_publication_tables
+where pubname = 'supabase_realtime' and schemaname = 'public'
+order by tablename;
+```
 
 ## After seeding
 
@@ -92,17 +138,28 @@ where id = 'RESPONDER_UUID';
 ## Public RPCs
 
 - `create_booking(...)` — creates a booking in `pending_payment` and returns an unguessable `tracking_token`.
-- `get_booking_by_token(token)` — the only public way to read a booking.
-- `get_booking_live_location(token)` — returns the assigned responder's latest location only for an active tracked booking.
+- `get_booking_by_token(token)` — the only public way to read a booking; includes vendor/ambulance details and ambulance live location only while active.
+- `get_booking_live_location(token)` — returns the assigned responder's latest location only for an active tracked booking (legacy responder flow).
 - `cancel_booking_by_token(token, reason)` — lets the token holder cancel before dispatch accepts a responder.
 - `get_hospitals_near(lat, lng, limit)` — nearby active hospitals with distance.
+- `get_public_hospitals()` — active hospitals for public directory.
 
-## Responder RPCs
+## Responder RPCs (legacy)
 
 - `accept_booking(booking_id, responder_id)` — atomically accepts a sent request and cancels competing requests.
 - `reject_booking_request(request_id, responder_id)` — rejects the caller's sent request.
 - `update_trip_status(booking_id, new_status, responder_id)` — advances an assigned trip through its allowed statuses.
 - `upsert_responder_location(lat, lng, heading, speed, accuracy)` — stores the caller's live location.
+
+## Vendor / Ambulance RPCs
+
+- `find_nearby_vendor_ambulances(booking_id, radius_km, limit)` → `(vendor_id, ambulance_id, distance_km)` — service-role dispatch candidate query (one best ambulance per approved vendor; live location when fresh, else station location).
+- `accept_booking_by_vendor(booking_id, ambulance_id, vendor_id?)` → `jsonb {ok, reason}` — atomic first-vendor-wins accept; sets booking vendor+ambulance and cancels competing offers. `p_vendor_id` is honoured only for service-role callers.
+- `update_trip_status_vendor(booking_id, new_status, actor_profile_id?)` → `jsonb {ok, reason}` — vendor owner, assigned ambulance driver, or admin advances `accepted → on_the_way → arrived → picked_up → completed` (cancel allowed from accepted/on_the_way/arrived); frees the ambulance on completion/cancel.
+- `upsert_ambulance_location(ambulance_id, lat, lng, heading, speed, accuracy)` → `void` — vendor owner, assigned driver, or service role writes live ambulance location (raises `invalid_coordinates` / `ambulance_not_found` / `forbidden` on bad input).
+- `mark_stale_ambulances_offline()` → `int` — service-role maintenance; marks only live-tracked stale ambulances offline (setting `ambulance_stale_minutes`).
+
+Note: `ambulances.verification_status` and `ambulances.rejection_reason` cannot be changed by the `authenticated` role at all (column-level privileges in 025). Vendor fleet edits go through normal client writes for the allowed columns; approval/rejection only happens via service-role server actions after `requireAdmin()`.
 
 ## Service-role-only RPCs
 

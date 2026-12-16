@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  ambulanceEquipmentValues,
   approvalStatusValues,
   bookingStatusValues,
   paymentStatusValues,
@@ -7,10 +8,8 @@ import {
   responderStatusValues,
   userRoleValues
 } from '@/lib/enums';
-import {
-  identityProofSubtypeValues,
-  responderDocumentTypes
-} from '@/lib/responder-documents';
+import { identityProofSubtypeValues, responderDocumentTypes } from '@/lib/responder-documents';
+import * as vendorDocuments from '@/lib/vendor-documents';
 
 export const approvalStatusSchema = z.enum(approvalStatusValues);
 export const responderStatusSchema = z.enum(responderStatusValues);
@@ -513,6 +512,124 @@ export const geocodeSearchSchema = z.object({
 export const geocodeReverseSchema = z.object({
   lat: z.coerce.number().min(-90).max(90),
   lng: z.coerce.number().min(-180).max(180)
+});
+
+export const indianVehicleNumberSchema = z.preprocess(
+  (value) =>
+    typeof value === 'string'
+      ? value.trim().toUpperCase().replace(/[\s_]+/g, '-').replace(/-+/g, '-')
+      : value,
+  z
+    .string()
+    .regex(/^[A-Z]{2}-?[0-9]{1,2}-?[A-Z]{0,3}-?[0-9]{1,4}$/, 'Enter a valid Indian vehicle number (e.g. DL-01-AB-1234)')
+);
+
+const vendorGstSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+  z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'Enter a valid GST number')
+    .nullable()
+    .optional()
+);
+
+export const vendorRegisterSchema = z.object({
+  businessName: z.string().trim().min(2, 'Enter your business name').max(160, 'Business name is too long'),
+  ownerName: z.string().trim().min(2, 'Enter the owner name').max(120, 'Owner name is too long'),
+  phone: indianPhoneSchema,
+  email: z.string().trim().min(1, 'Enter your email address').email('Enter a valid email address'),
+  password: z.string().min(8, 'Use at least 8 characters for your password').max(72, 'Password is too long'),
+  city: z.string().trim().min(2, 'Enter your city').max(80, 'City is too long'),
+  address: z.string().trim().min(5, 'Enter your business address').max(300, 'Address is too long'),
+  gstNo: vendorGstSchema
+});
+
+export const vendorLocationSchema = z.object({
+  lat: z.number({ invalid_type_error: 'Place your business on the map' }).min(-90).max(90),
+  lng: z.number({ invalid_type_error: 'Place your business on the map' }).min(-180).max(180),
+  address: z.string().trim().min(5, 'Enter your business address').max(300, 'Address is too long')
+});
+
+export const vendorProfileUpdateSchema = z.object({
+  businessName: z.string().trim().min(2, 'Enter your business name').max(160, 'Business name is too long'),
+  ownerName: z.string().trim().min(2, 'Enter the owner name').max(120, 'Owner name is too long'),
+  phone: indianPhoneSchema,
+  email: z.string().trim().min(1, 'Enter your email address').email('Enter a valid email address'),
+  city: z.string().trim().min(2, 'Enter your city').max(80, 'City is too long'),
+  address: z.string().trim().min(5, 'Enter your business address').max(300, 'Address is too long'),
+  gstNo: vendorGstSchema,
+  location: vendorLocationSchema
+});
+
+export const vendorDocumentUploadSchema = z
+  .object({
+    documentType: z.enum(vendorDocuments.vendorDocumentTypes),
+    subtype: z.enum(vendorDocuments.identityProofSubtypeValues).optional()
+  })
+  .refine((value) => value.documentType !== 'identity_proof' || Boolean(value.subtype), {
+    path: ['subtype'],
+    message: 'Select Aadhaar Card or PAN Card'
+  });
+
+export const vendorAmbulanceCreateSchema = z.object({
+  vehicleNumber: indianVehicleNumberSchema,
+  categoryId: z.string().uuid('Select a category'),
+  model: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+    z.string().trim().max(80, 'Model is too long').nullable().optional()
+  ),
+  year: z.preprocess(
+    (value) => (value === '' || value == null ? null : Number(value)),
+    z
+      .number({ invalid_type_error: 'Enter a valid year' })
+      .int()
+      .min(1980, 'Enter a valid year')
+      .max(new Date().getFullYear() + 1, 'Enter a valid year')
+      .nullable()
+      .optional()
+  ),
+  equipment: z.array(z.enum(ambulanceEquipmentValues)),
+  driverName: z.string().trim().min(2, 'Enter the driver name').max(80, 'Driver name is too long'),
+  driverPhone: indianPhoneSchema,
+  stationAddress: z.string().trim().min(5, 'Enter the station address').max(300, 'Station address is too long'),
+  stationLat: z.number({ invalid_type_error: 'Place the station on the map' }).min(-90).max(90),
+  stationLng: z.number({ invalid_type_error: 'Place the station on the map' }).min(-180).max(180)
+});
+
+export const vendorAmbulanceUpdateSchema = vendorAmbulanceCreateSchema.extend({
+  id: z.string().uuid(),
+  isActive: z.boolean()
+});
+
+export const vendorAmbulanceAvailabilitySchema = z.object({
+  id: z.string().uuid(),
+  available: z.boolean()
+});
+
+export const vendorAmbulanceDeactivateSchema = z.object({
+  id: z.string().uuid()
+});
+
+export const vendorBulkAmbulanceRowSchema = z.object({
+  vehicleNumber: indianVehicleNumberSchema,
+  categoryId: z.string().uuid('Select a valid category'),
+  driverName: z.string().trim().min(2, 'Enter the driver name').max(80, 'Driver name is too long'),
+  driverPhone: indianPhoneSchema
+});
+
+export const vendorBulkAmbulanceImportSchema = z
+  .array(vendorBulkAmbulanceRowSchema)
+  .min(1, 'Add at least one ambulance')
+  .max(500, 'Import up to 500 ambulances at a time');
+
+export const vendorDriverLoginSchema = z.object({
+  ambulanceId: z.string().uuid(),
+  driverName: z.string().trim().min(2, 'Enter the driver name').max(80, 'Driver name is too long'),
+  driverPhone: indianPhoneSchema,
+  email: z.string().trim().min(1, 'Enter the driver email address').email('Enter a valid email address'),
+  password: z.string().min(8, 'Use at least 8 characters for the temporary password').max(72, 'Password is too long')
 });
 
 export function zodMessage(error: z.ZodError) {

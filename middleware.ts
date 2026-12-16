@@ -8,6 +8,12 @@ import {
 } from '@/lib/responder-access';
 import { createAdminClient } from '@/lib/supabase/admin';
 import type { ApprovalStatus, Database, UserRole } from '@/lib/supabase/types';
+import {
+  isVendorPublicPath,
+  vendorAccessRedirect,
+  vendorHomePath,
+  vendorPaths
+} from '@/lib/vendor-access';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -15,27 +21,37 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 type RoleData = {
   role: UserRole | null;
   approvalStatus: ApprovalStatus | null;
+  vendorStatus: ApprovalStatus | null;
   error: unknown;
 };
 
 async function loadRoleData(userId: string): Promise<RoleData> {
   try {
     const admin = createAdminClient();
-    const [profileResult, responderResult] = await Promise.all([
+    const [profileResult, responderResult, vendorResult] = await Promise.all([
       admin.from('profiles').select('role').eq('id', userId).maybeSingle(),
-      admin.from('responders').select('approval_status').eq('profile_id', userId).maybeSingle()
+      admin.from('responders').select('approval_status').eq('profile_id', userId).maybeSingle(),
+      admin.from('vendors').select('approval_status').eq('profile_id', userId).maybeSingle()
     ]);
 
-    if (profileResult.error) return { role: null, approvalStatus: null, error: profileResult.error };
-    if (responderResult.error) return { role: null, approvalStatus: null, error: responderResult.error };
+    if (profileResult.error) {
+      return { role: null, approvalStatus: null, vendorStatus: null, error: profileResult.error };
+    }
+    if (responderResult.error) {
+      return { role: null, approvalStatus: null, vendorStatus: null, error: responderResult.error };
+    }
+    if (vendorResult.error) {
+      return { role: null, approvalStatus: null, vendorStatus: null, error: vendorResult.error };
+    }
 
     return {
       role: profileResult.data?.role ?? null,
       approvalStatus: responderResult.data?.approval_status ?? null,
+      vendorStatus: vendorResult.data?.approval_status ?? null,
       error: null
     };
   } catch (error) {
-    return { role: null, approvalStatus: null, error };
+    return { role: null, approvalStatus: null, vendorStatus: null, error };
   }
 }
 
@@ -118,10 +134,68 @@ export async function middleware(request: NextRequest) {
     return withCookies(NextResponse.redirect(url));
   };
 
+  if (pathname === responderPaths.register) {
+    logAuthRedirect('responder_register_moved', { pathname });
+    return withCookies(NextResponse.redirect(new URL(vendorPaths.register, request.url)));
+  }
+
   const isAdminPath = pathname === '/admin' || pathname.startsWith('/admin/');
   const isResponderPath = pathname === '/responder' || pathname.startsWith('/responder/');
+  const isVendorPath = pathname === '/vendor' || pathname.startsWith('/vendor/');
 
-  if (!isAdminPath && !isResponderPath) {
+  if (!isAdminPath && !isResponderPath && !isVendorPath) {
+    return withCookies(response);
+  }
+
+  if (isVendorPath) {
+    if (isVendorPublicPath(pathname)) {
+      if (user) {
+        const { role, vendorStatus, error } = await loadRoleData(user.id);
+        if (error) {
+          logAuthRedirect('vendor_login_role_lookup_failed', {
+            userId: user.id,
+            pathname,
+            ...errorDetails(error)
+          });
+        } else if (role === 'vendor') {
+          logAuthRedirect('vendor_already_signed_in', { userId: user.id, pathname, vendorStatus });
+          return redirectTo(vendorHomePath(vendorStatus));
+        }
+      }
+      return withCookies(response);
+    }
+
+    if (!user) {
+      logAuthRedirect('vendor_missing_session', { pathname });
+      return redirectTo(vendorPaths.login, pathname + request.nextUrl.search);
+    }
+
+    const { role, vendorStatus, error } = await loadRoleData(user.id);
+    if (error || role === null) {
+      logAuthRedirect('vendor_role_lookup_failed', {
+        userId: user.id,
+        pathname,
+        ...(error ? errorDetails(error) : { message: 'No profile row found', code: null, details: null })
+      });
+      return redirectTo(vendorPaths.login, pathname + request.nextUrl.search);
+    }
+
+    if (role !== 'vendor') {
+      logAuthRedirect('vendor_role_not_vendor', { userId: user.id, pathname, role });
+      return redirectTo('/unauthorized');
+    }
+
+    const accessRedirect = vendorAccessRedirect(pathname, vendorStatus);
+    if (accessRedirect) {
+      logAuthRedirect('vendor_access_redirect', {
+        userId: user.id,
+        pathname,
+        vendorStatus,
+        redirectTo: accessRedirect
+      });
+      return redirectTo(accessRedirect);
+    }
+
     return withCookies(response);
   }
 
@@ -225,6 +299,7 @@ export const config = {
   matcher: [
     '/admin/:path*',
     '/responder/:path*',
+    '/vendor/:path*',
     '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)'
   ]
 };

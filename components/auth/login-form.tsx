@@ -8,25 +8,35 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useToast } from '@/components/ui/toast';
 import { loginSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
 
-type Mode = 'admin' | 'responder' | 'customer';
+type Mode = 'admin' | 'responder' | 'vendor' | 'customer';
 
 const loginResponseSchema = z.object({
   error: z.string().optional(),
   fieldErrors: z.record(z.string()).optional(),
-  redirectTo: z.string().optional()
+  redirectTo: z.string().optional(),
+  message: z.string().optional()
 });
 
 export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
   const router = useRouter();
+  const { toast } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
 
-  const label = mode === 'admin' ? 'Admin sign in' : mode === 'responder' ? 'Responder sign in' : 'Sign in';
+  const label =
+    mode === 'admin'
+      ? 'Admin sign in'
+      : mode === 'responder'
+        ? 'Responder sign in'
+        : mode === 'vendor'
+          ? 'Vendor sign in'
+          : 'Sign in';
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,6 +78,9 @@ export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
         return;
       }
 
+      if (data.message) {
+        toast({ title: 'Signed in', description: data.message, variant: 'default' });
+      }
       router.refresh();
       router.replace(data.redirectTo);
     } catch {

@@ -3,7 +3,8 @@ import {
   friendlyAuthError,
   getRoleRedirect,
   type AuthContext,
-  type AuthResponder
+  type AuthResponder,
+  type AuthVendor
 } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -70,10 +71,27 @@ function resolveRedirectTarget(
   if (next === '/' || !next.startsWith('/') || next.startsWith('//')) return fallback('unsafe_next');
   if (expectedRole === 'admin' && !next.startsWith('/admin')) return fallback('next_outside_admin');
   if (expectedRole === 'responder' && !next.startsWith('/responder')) return fallback('next_outside_responder');
-  if (expectedRole === 'customer' && (next.startsWith('/admin') || next.startsWith('/responder'))) {
+  if (expectedRole === 'vendor' && !next.startsWith('/vendor')) return fallback('next_outside_vendor');
+  if (
+    expectedRole === 'customer' &&
+    (next.startsWith('/admin') || next.startsWith('/responder') || next.startsWith('/vendor'))
+  ) {
     return fallback('next_outside_customer');
   }
   return next;
+}
+
+function vendorStatusMessage(status: AuthVendor['approval_status']): string | null {
+  switch (status) {
+    case 'pending':
+      return 'Your vendor application is still under review. Complete your profile and documents.';
+    case 'rejected':
+      return 'Your vendor application was not approved. You can review your profile or contact support.';
+    case 'suspended':
+      return 'Your vendor account is suspended. Contact support for assistance.';
+    default:
+      return null;
+  }
 }
 
 export async function POST(request: Request) {
@@ -160,7 +178,14 @@ export async function POST(request: Request) {
       actualRole: profile.role
     });
     await signOutAfterFailure(supabase, userId);
-    const label = expectedRole === 'admin' ? 'admin' : expectedRole === 'responder' ? 'responder' : 'customer';
+    const label =
+      expectedRole === 'admin'
+        ? 'admin'
+        : expectedRole === 'responder'
+          ? 'responder'
+          : expectedRole === 'vendor'
+            ? 'vendor'
+            : 'customer';
     return NextResponse.json({ error: `This account does not have ${label} access.` }, { status: 403 });
   }
 
@@ -199,14 +224,51 @@ export async function POST(request: Request) {
       : null;
   }
 
+  let vendor: AuthVendor | null = null;
+  if (expectedRole === 'vendor' || profile.role === 'vendor') {
+    const { data: vendorRow, error: vendorError } = await admin
+      .from('vendors')
+      .select('id, approval_status, business_name')
+      .eq('profile_id', userId)
+      .maybeSingle();
+
+    if (vendorError) {
+      logLoginFailure('vendors.select', userId, vendorError);
+      await signOutAfterFailure(supabase, userId);
+      return NextResponse.json(
+        { error: 'Unable to verify your account right now. Please try again.' },
+        { status: 500 }
+      );
+    }
+
+    if (!vendorRow && expectedRole === 'vendor') {
+      logLoginFailure('vendors.select', userId, new Error('No vendor row found for authenticated vendor'));
+      await signOutAfterFailure(supabase, userId);
+      return NextResponse.json(
+        { error: 'Your vendor details are missing. Please contact support.' },
+        { status: 403 }
+      );
+    }
+
+    if (vendorRow) {
+      vendor = {
+        id: vendorRow.id,
+        approval_status: vendorRow.approval_status,
+        business_name: vendorRow.business_name
+      };
+    }
+  }
+
   const context: AuthContext = {
     user: { id: user.id, email: user.email ?? null, phone: user.phone ?? null },
     profile,
-    responder
+    responder,
+    vendor
   };
 
   const roleRedirect = getRoleRedirect(context);
   const redirectTo = resolveRedirectTarget(next, roleRedirect, expectedRole, userId);
+  const message = expectedRole === 'vendor' && vendor ? vendorStatusMessage(vendor.approval_status) : null;
 
-  return NextResponse.json({ redirectTo });
+  return NextResponse.json({ redirectTo, message });
 }

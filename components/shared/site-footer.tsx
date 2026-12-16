@@ -18,6 +18,8 @@ const columns = [
     links: [
       { href: '/about', label: 'About SERVICEASY' },
       { href: '/contact', label: 'Contact us' },
+      { href: '/vendor/register', label: 'Become a Partner' },
+      { href: '/vendor/login', label: 'Partner Login' },
       { href: '/responder', label: 'Responder panel' },
       { href: '/admin', label: 'Admin panel' }
     ]

@@ -30,8 +30,8 @@ export default async function ResponderLoginPage({
             <LoginForm mode="responder" next={next} />
             <p className="text-center text-sm text-navy-600">
               New here?{' '}
-              <Link href="/responder/register" className="font-semibold text-emergency hover:underline">
-                Apply as a responder
+              <Link href="/vendor/register" className="font-semibold text-emergency hover:underline">
+                Become a partner
               </Link>
             </p>
           </CardContent>

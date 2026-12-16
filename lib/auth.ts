@@ -7,6 +7,7 @@ import type {
   ResponderStatus,
   UserRole
 } from '@/lib/supabase/types';
+import { vendorHomePath } from '@/lib/vendor-access';
 
 export type AuthUser = {
   id: string;
@@ -27,10 +28,17 @@ export type AuthResponder = {
   status: ResponderStatus;
 };
 
+export type AuthVendor = {
+  id: string;
+  approval_status: ApprovalStatus;
+  business_name: string;
+};
+
 export type AuthContext = {
   user: AuthUser;
   profile: AuthProfile;
   responder: AuthResponder | null;
+  vendor: AuthVendor | null;
 };
 
 type AuthErrorLike = {
@@ -95,24 +103,48 @@ export async function getCurrentUser(): Promise<AuthContext | null> {
       return null;
     }
 
-    const { data: responder, error: responderError } = await admin
-      .from('responders')
-      .select('id, approval_status, status')
-      .eq('profile_id', user.id)
-      .maybeSingle();
+    let responder: AuthResponder | null = null;
+    let vendor: AuthVendor | null = null;
 
-    if (responderError) logAuthFailure('responders.select', user.id, responderError);
+    if (profile.role === 'responder') {
+      const { data: responderRow, error: responderError } = await admin
+        .from('responders')
+        .select('id, approval_status, status')
+        .eq('profile_id', user.id)
+        .maybeSingle();
+
+      if (responderError) logAuthFailure('responders.select', user.id, responderError);
+      if (responderRow) {
+        responder = {
+          id: responderRow.id,
+          approval_status: responderRow.approval_status,
+          status: responderRow.status
+        };
+      }
+    }
+
+    if (profile.role === 'vendor') {
+      const { data: vendorRow, error: vendorError } = await admin
+        .from('vendors')
+        .select('id, approval_status, business_name')
+        .eq('profile_id', user.id)
+        .maybeSingle();
+
+      if (vendorError) logAuthFailure('vendors.select', user.id, vendorError);
+      if (vendorRow) {
+        vendor = {
+          id: vendorRow.id,
+          approval_status: vendorRow.approval_status,
+          business_name: vendorRow.business_name
+        };
+      }
+    }
 
     return {
       user: { id: user.id, email: user.email ?? null, phone: user.phone ?? null },
       profile,
-      responder: responder
-        ? {
-            id: responder.id,
-            approval_status: responder.approval_status,
-            status: responder.status
-          }
-        : null
+      responder,
+      vendor
     };
   } catch (error) {
     logAuthFailure('admin.createClient', user.id, error);
@@ -122,11 +154,28 @@ export async function getCurrentUser(): Promise<AuthContext | null> {
 
 export const getAuthContext = getCurrentUser;
 
+export type VendorContext = AuthContext & { vendor: AuthVendor };
+
+export async function getCurrentVendor(): Promise<VendorContext | null> {
+  const context = await getCurrentUser();
+  if (!context || context.profile.role !== 'vendor' || !context.vendor) return null;
+  return {
+    user: context.user,
+    profile: context.profile,
+    responder: context.responder,
+    vendor: context.vendor
+  };
+}
+
 export function getRoleRedirect(context: AuthContext): string {
   if (context.profile.role === 'admin') return '/admin';
 
   if (context.profile.role === 'responder') {
     return responderHomePath(context.responder?.approval_status);
+  }
+
+  if (context.profile.role === 'vendor') {
+    return vendorHomePath(context.vendor?.approval_status);
   }
 
   return '/';
@@ -205,6 +254,32 @@ export async function requireResponder(): Promise<AuthContext> {
   }
 
   return context;
+}
+
+export async function requireVendor(): Promise<VendorContext> {
+  const context = await getCurrentUser();
+  if (!context) {
+    logAuthRedirect('missing_session_vendor', { expectedRole: 'vendor' });
+    redirect('/vendor/login');
+  }
+  if (context.profile.role !== 'vendor') {
+    logAuthRedirect('role_not_vendor', {
+      userId: context.user.id,
+      role: context.profile.role,
+      expectedRole: 'vendor'
+    });
+    redirect('/unauthorized');
+  }
+  if (!context.vendor) {
+    logAuthRedirect('vendor_row_missing', { userId: context.user.id });
+    redirect('/vendor/profile');
+  }
+  return {
+    user: context.user,
+    profile: context.profile,
+    responder: context.responder,
+    vendor: context.vendor
+  };
 }
 
 export async function requireRole(role: UserRole): Promise<AuthContext> {

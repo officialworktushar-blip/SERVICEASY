@@ -69,6 +69,12 @@ export function SiteHeader() {
           <Badge variant="emergency" className="gap-1">
             <ShieldCheck className="h-3 w-3" /> 24/7
           </Badge>
+          <Link href="/vendor/register" className="text-xs font-semibold text-navy-600 hover:text-emergency">
+            Become a Partner
+          </Link>
+          <Link href="/vendor/login" className="text-xs font-semibold text-navy-600 hover:text-emergency">
+            Partner Login
+          </Link>
           {signedIn ? (
             <Link href="/book" className="text-xs font-semibold text-navy-600 hover:text-emergency">
               Book a trip
@@ -106,6 +112,20 @@ export function SiteHeader() {
               {link.label}
             </Link>
           ))}
+          <Link
+            href="/vendor/register"
+            onClick={() => setOpen(false)}
+            className="rounded-md px-2 py-2.5 text-sm font-medium hover:bg-surface"
+          >
+            Become a Partner
+          </Link>
+          <Link
+            href="/vendor/login"
+            onClick={() => setOpen(false)}
+            className="rounded-md px-2 py-2.5 text-sm font-medium hover:bg-surface"
+          >
+            Partner Login
+          </Link>
           <Link
             href="/login"
             onClick={() => setOpen(false)}
