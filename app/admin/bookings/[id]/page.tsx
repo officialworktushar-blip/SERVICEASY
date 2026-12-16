@@ -46,7 +46,9 @@ export default async function AdminBookingDetailPage({ params }: { params: { id:
   ]);
 
   const requestRows = requests ?? [];
-  const vendorIds = [...new Set(requestRows.map((row) => row.vendor_id))];
+  const vendorIds = [
+    ...new Set(requestRows.map((row) => row.vendor_id).filter((id): id is string => Boolean(id)))
+  ];
   const ambulanceIds = [
     ...new Set(
       [
@@ -106,7 +108,7 @@ export default async function AdminBookingDetailPage({ params }: { params: { id:
     : { data: null };
 
   const refundRows = refunds ?? [];
-  const ambulanceLabel = (id: string | null) => {
+  const ambulanceLabel = (id: string | null | undefined) => {
     if (!id) return null;
     const row = ambulanceMap.get(id);
     return row ? row.vehicle_number : null;
@@ -188,7 +190,7 @@ export default async function AdminBookingDetailPage({ params }: { params: { id:
     })),
     requests: requestRows.map((row) => ({
       id: row.id,
-      vendorName: vendorMap.get(row.vendor_id) ?? null,
+      vendorName: row.vendor_id ? (vendorMap.get(row.vendor_id) ?? null) : null,
       ambulanceLabel:
         ambulanceLabel(row.ambulance_id) ?? ambulanceLabel(row.suggested_ambulance_id),
       status: row.status,

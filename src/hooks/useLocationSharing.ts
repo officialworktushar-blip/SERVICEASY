@@ -124,6 +124,7 @@ export function useLocationSharing({
       return;
     }
 
+    const sharedAmbulanceId = ambulanceId;
     let cancelled = false;
     const startedAt = Date.now();
 
@@ -154,7 +155,7 @@ export function useLocationSharing({
       let error: Error | null = null;
       try {
         const result = await supabase.rpc('upsert_ambulance_location', {
-          p_ambulance_id: ambulanceId,
+          p_ambulance_id: sharedAmbulanceId,
           p_lat: parsed.data.lat,
           p_lng: parsed.data.lng,
           p_heading: parsed.data.heading ?? null,
