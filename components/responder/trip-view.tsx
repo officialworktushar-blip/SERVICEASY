@@ -12,6 +12,7 @@ import { MapView, type MapMarker } from '@/src/components/map';
 import { bookingStatusValues } from '@/lib/enums';
 import type { BookingStatus } from '@/lib/supabase/types';
 import { cn, distanceLabel, formatCurrency, formatDateTime, titleCase } from '@/lib/utils';
+import { useLocationSharing } from '@/src/hooks/useLocationSharing';
 
 export type ResponderTrip = {
   id: string;
@@ -55,12 +56,25 @@ const tripStatusResultSchema = z.object({
   status: z.enum(bookingStatusValues).optional()
 });
 
-export function TripView({ trip }: { trip: ResponderTrip }) {
+export function TripView({
+  trip,
+  ambulanceId = null
+}: {
+  trip: ResponderTrip;
+  ambulanceId?: string | null;
+}) {
   const router = useRouter();
   const [status, setStatus] = useState<BookingStatus>(trip.status);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
+
+  const tripActive = ['accepted', 'on_the_way', 'arrived', 'picked_up'].includes(status);
+  const location = useLocationSharing({
+    ambulanceId,
+    activeTrip: tripActive,
+    enabled: Boolean(ambulanceId) && tripActive
+  });
 
   useEffect(() => {
     mountedRef.current = true;
@@ -135,6 +149,12 @@ export function TripView({ trip }: { trip: ResponderTrip }) {
       {error && (
         <Alert variant="emergency">
           <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {location.message && location.issue !== 'none' && (
+        <Alert variant={location.issue === 'permission' || location.issue === 'stalled' ? 'emergency' : 'default'}>
+          <AlertDescription>{location.message}</AlertDescription>
         </Alert>
       )}
 

@@ -3,14 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { z } from 'zod';
-import { Ambulance, Building2, Clock3, MapPin, Navigation, Phone, Search, Users } from 'lucide-react';
+import { Ambulance, Building2, Clock3, MapPin, Navigation, Search } from 'lucide-react';
 import { MapView, type MapMarker } from '@/src/components/map/map-view';
 import type { LatLng } from '@/src/lib/maps/types';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { responderStatusValues } from '@/lib/enums';
 import { createClient } from '@/lib/supabase/client';
 import type { BookingStatus, ResponderStatus } from '@/lib/supabase/types';
@@ -20,7 +18,7 @@ const statusFilterValues = ['all', ...responderStatusValues] as const;
 const statusFilterSchema = z.enum(statusFilterValues);
 
 type LiveLocation = {
-  responder_id: string;
+  ambulance_id: string;
   lat: number;
   lng: number;
   heading: number | null;
@@ -28,17 +26,19 @@ type LiveLocation = {
   updated_at: string;
 };
 
-type ResponderSummary = {
+type AmbulanceSummary = {
   id: string;
-  profile_id: string;
-  status: ResponderStatus;
-  approval_status: string;
   vehicle_number: string;
+  model: string | null;
+  availability: ResponderStatus;
   category_id: string | null;
-  last_seen_at: string | null;
+  vendor_id: string | null;
+  driver_name: string | null;
+  verification_status: string;
+  is_active: boolean;
 };
 
-type ProfileSummary = { id: string; full_name: string | null; phone: string | null };
+type VendorSummary = { id: string; business_name: string | null };
 type CategorySummary = { id: string; name: string };
 
 type HospitalSummary = {
@@ -56,14 +56,14 @@ type BookingSummary = {
   tracking_token: string;
   status: BookingStatus;
   category_id: string;
-  assigned_responder_id: string | null;
+  assigned_ambulance_id: string | null;
   pickup_address: string;
   customer_name: string;
 };
 
 export type LiveMapData = {
-  responders: ResponderSummary[];
-  profiles: ProfileSummary[];
+  ambulances: AmbulanceSummary[];
+  vendors: VendorSummary[];
   categories: CategorySummary[];
   locations: LiveLocation[];
   hospitals: HospitalSummary[];
@@ -71,10 +71,9 @@ export type LiveMapData = {
 };
 
 type MapRow = {
-  responder: ResponderSummary;
+  ambulance: AmbulanceSummary;
   location: LiveLocation;
-  name: string;
-  phone: string | null;
+  vendorName: string | null;
   categoryName: string | null;
   status: ResponderStatus;
   stale: boolean;
@@ -83,7 +82,7 @@ type MapRow = {
 type Cluster = { key: string; rows: MapRow[] };
 
 const locationRowSchema = z.object({
-  responder_id: z.string().uuid(),
+  ambulance_id: z.string().uuid(),
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   heading: z.number().nullable().optional(),
@@ -91,16 +90,9 @@ const locationRowSchema = z.object({
   updated_at: z.string()
 });
 
-const responderRowSchema = z.object({
+const ambulanceRowSchema = z.object({
   id: z.string().uuid(),
-  status: z.enum(responderStatusValues)
-});
-
-const assignResultSchema = z.object({
-  ok: z.boolean().optional(),
-  status: z.string().optional(),
-  error: z.string().optional(),
-  auditWarning: z.boolean().optional()
+  availability: z.enum(responderStatusValues)
 });
 
 const activeTripStatuses: BookingStatus[] = ['accepted', 'on_the_way', 'arrived', 'picked_up'];
@@ -137,10 +129,10 @@ function makeClusters(rows: MapRow[]): Cluster[] {
 
 export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow: number }) {
   const [locations, setLocations] = useState<Record<string, LiveLocation>>(() =>
-    Object.fromEntries(data.locations.map((row) => [row.responder_id, row]))
+    Object.fromEntries(data.locations.map((row) => [row.ambulance_id, row]))
   );
-  const [statuses, setStatuses] = useState<Record<string, ResponderStatus>>(() =>
-    Object.fromEntries(data.responders.map((row) => [row.id, row.status]))
+  const [availabilities, setAvailabilities] = useState<Record<string, ResponderStatus>>(() =>
+    Object.fromEntries(data.ambulances.map((row) => [row.id, row.availability]))
   );
   const [bookings, setBookings] = useState(data.bookings);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -149,9 +141,6 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [showHospitals, setShowHospitals] = useState(false);
   const [now, setNow] = useState(serverNow);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [assignBookingId, setAssignBookingId] = useState('');
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -172,14 +161,14 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
       .channel('admin-live-map-locations')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'responder_locations' },
+        { event: '*', schema: 'public', table: 'ambulance_locations' },
         (payload) => {
           const parsed = locationRowSchema.safeParse(payload.new);
           if (!parsed.success) return;
           setLocations((current) => ({
             ...current,
-            [parsed.data.responder_id]: {
-              responder_id: parsed.data.responder_id,
+            [parsed.data.ambulance_id]: {
+              ambulance_id: parsed.data.ambulance_id,
               lat: parsed.data.lat,
               lng: parsed.data.lng,
               heading: parsed.data.heading ?? null,
@@ -191,38 +180,32 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
       )
       .subscribe();
 
-    const responderChannel = supabase
-      .channel('admin-live-map-responders')
+    const ambulanceChannel = supabase
+      .channel('admin-live-map-ambulances')
       .on(
         'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'responders' },
+        { event: 'UPDATE', schema: 'public', table: 'ambulances' },
         (payload) => {
-          const parsed = responderRowSchema.safeParse(payload.new);
+          const parsed = ambulanceRowSchema.safeParse(payload.new);
           if (!parsed.success) return;
-          setStatuses((current) => ({ ...current, [parsed.data.id]: parsed.data.status }));
+          setAvailabilities((current) => ({ ...current, [parsed.data.id]: parsed.data.availability }));
         }
       )
       .subscribe();
 
     return () => {
       void supabase.removeChannel(locationChannel);
-      void supabase.removeChannel(responderChannel);
+      void supabase.removeChannel(ambulanceChannel);
     };
   }, []);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timeout = window.setTimeout(() => setNotice(null), 5000);
-    return () => window.clearTimeout(timeout);
-  }, [notice]);
-
-  const responderMap = useMemo(
-    () => new Map(data.responders.map((row) => [row.id, row])),
-    [data.responders]
+  const ambulanceMap = useMemo(
+    () => new Map(data.ambulances.map((row) => [row.id, row])),
+    [data.ambulances]
   );
-  const profileMap = useMemo(
-    () => new Map(data.profiles.map((row) => [row.id, row])),
-    [data.profiles]
+  const vendorMap = useMemo(
+    () => new Map(data.vendors.map((row) => [row.id, row.business_name])),
+    [data.vendors]
   );
   const categoryMap = useMemo(
     () => new Map(data.categories.map((row) => [row.id, row.name])),
@@ -233,22 +216,20 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
     () =>
       Object.values(locations)
         .map((location) => {
-          const responder = responderMap.get(location.responder_id);
-          if (!responder) return null;
-          const profile = profileMap.get(responder.profile_id);
-          const status = statuses[responder.id] || responder.status;
+          const ambulance = ambulanceMap.get(location.ambulance_id);
+          if (!ambulance) return null;
+          const status = availabilities[ambulance.id] || ambulance.availability;
           return {
-            responder,
+            ambulance,
             location,
-            name: profile?.full_name || 'Responder',
-            phone: profile?.phone ?? null,
-            categoryName: responder.category_id ? categoryMap.get(responder.category_id) || null : null,
+            vendorName: ambulance.vendor_id ? vendorMap.get(ambulance.vendor_id) ?? null : null,
+            categoryName: ambulance.category_id ? categoryMap.get(ambulance.category_id) || null : null,
             status,
             stale: now - Date.parse(location.updated_at) > 30000
           };
         })
         .filter((row): row is MapRow => row !== null),
-    [categoryMap, locations, now, profileMap, responderMap, statuses]
+    [ambulanceMap, availabilities, categoryMap, locations, now, vendorMap]
   );
 
   const filteredRows = useMemo(() => {
@@ -256,9 +237,9 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
     return rows.filter((row) => {
       const status = row.stale ? 'offline' : row.status;
       if (statusFilter !== 'all' && status !== statusFilter) return false;
-      if (categoryFilter !== 'all' && row.responder.category_id !== categoryFilter) return false;
+      if (categoryFilter !== 'all' && row.ambulance.category_id !== categoryFilter) return false;
       if (!needle) return true;
-      return [row.name, row.responder.vehicle_number, row.categoryName]
+      return [row.vendorName, row.ambulance.vehicle_number, row.ambulance.driver_name, row.categoryName]
         .filter(Boolean)
         .some((value) => value?.toLowerCase().includes(needle));
     });
@@ -293,17 +274,17 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
           const marker: MapMarker = {
             id: `cluster:${cluster.key}`,
             position: { lat: latest.location.lat, lng: latest.location.lng },
-            label: `${cluster.rows.length} responders`,
-            detail: cluster.rows.map((row) => row.responder.vehicle_number).join(', '),
+            label: `${cluster.rows.length} ambulances`,
+            detail: cluster.rows.map((row) => row.ambulance.vehicle_number).join(', '),
             variant: 'cluster'
           };
           return marker;
         })
       : filteredRows.map((row) => ({
-          id: row.responder.id,
+          id: row.ambulance.id,
           position: { lat: row.location.lat, lng: row.location.lng },
-          label: row.name,
-          detail: `${row.responder.vehicle_number} · ${row.stale ? 'Stale' : row.status}`,
+          label: row.vendorName || row.ambulance.vehicle_number,
+          detail: `${row.ambulance.vehicle_number} · ${row.stale ? 'Stale' : row.status}`,
           variant: row.stale ? 'offline' : row.status === 'available' ? 'available' : row.status === 'busy' ? 'busy' : 'offline',
           heading: row.location.heading
         }));
@@ -324,85 +305,30 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
   }, [clusters, data.hospitals, filteredRows, showHospitals, useClusters]);
 
   const fitPoints = useMemo(() => {
-    const responderPoints = filteredRows.map((row) => ({ lat: row.location.lat, lng: row.location.lng }));
+    const ambulancePoints = filteredRows.map((row) => ({ lat: row.location.lat, lng: row.location.lng }));
     if (!showHospitals) {
-      return responderPoints.length > 1 && responderPoints.length <= 40 ? responderPoints : undefined;
+      return ambulancePoints.length > 1 && ambulancePoints.length <= 40 ? ambulancePoints : undefined;
     }
     const points = [
-      ...responderPoints,
+      ...ambulancePoints,
       ...data.hospitals.map((hospital) => ({ lat: hospital.lat, lng: hospital.lng }))
     ];
     return points.length > 1 && points.length <= 200 ? points : undefined;
   }, [data.hospitals, filteredRows, showHospitals]);
 
-  const selected = selectedId ? rows.find((row) => row.responder.id === selectedId) || null : null;
+  const selected = selectedId ? rows.find((row) => row.ambulance.id === selectedId) || null : null;
   const currentTrip = selected
     ? bookings.find(
         (booking) =>
-          booking.assigned_responder_id === selected.responder.id &&
+          booking.assigned_ambulance_id === selected.ambulance.id &&
           activeTripStatuses.includes(booking.status)
       )
     : null;
-  const assignableBookings = selected
-    ? bookings.filter(
-        (booking) =>
-          booking.status === 'searching' &&
-          (!selected.responder.category_id || booking.category_id === selected.responder.category_id)
-      )
-    : [];
-
-  const assignResponder = async () => {
-    if (!selected || !assignBookingId) return;
-    const bookingId = z.string().uuid().safeParse(assignBookingId);
-    if (!bookingId.success) {
-      setNotice('Select a valid booking.');
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const response = await fetch(`/api/admin/bookings/${bookingId.data}/assign`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ responderId: selected.responder.id, mode: 'assign' })
-      });
-      const payload = assignResultSchema.safeParse(await response.json().catch(() => ({})));
-      if (!mountedRef.current) return;
-
-      if (!response.ok || !payload.success || payload.data.ok !== true) {
-        setNotice(
-          payload.success
-            ? `Assignment failed: ${payload.data.error || payload.data.status || 'Unknown error'}`
-            : 'Assignment failed.'
-        );
-        return;
-      }
-
-      setBookings((current) =>
-        current.map((booking) =>
-          booking.id === bookingId.data
-            ? { ...booking, status: 'accepted', assigned_responder_id: selected.responder.id }
-            : booking
-        )
-      );
-      setStatuses((current) => ({ ...current, [selected.responder.id]: 'busy' }));
-      setAssignBookingId('');
-      setNotice(
-        payload.data.auditWarning
-          ? 'Responder assigned, but audit logging failed; ask an administrator to review this action.'
-          : 'Responder assigned to booking.'
-      );
-    } catch {
-      if (mountedRef.current) setNotice('Assignment failed.');
-    } finally {
-      if (mountedRef.current) setBusy(false);
-    }
-  };
 
   const handleMarkerClick = (id: string) => {
     if (id.startsWith('cluster:')) {
       const group = clusterById.get(id);
-      if (group?.[0]) setSelectedId(group[0].responder.id);
+      if (group?.[0]) setSelectedId(group[0].ambulance.id);
       return;
     }
     setSelectedId(id);
@@ -410,19 +336,12 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
 
   return (
     <div className="space-y-4">
-      {notice && (
-        <Alert variant="emergency">
-          <AlertTitle>Live map</AlertTitle>
-          <AlertDescription>{notice}</AlertDescription>
-        </Alert>
-      )}
-
       <Card className="overflow-hidden">
         <CardHeader className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <CardTitle>Responder map</CardTitle>
+            <CardTitle>Ambulance map</CardTitle>
             <CardDescription>
-              {filteredRows.length} responder{filteredRows.length === 1 ? '' : 's'} on the map · updates every few seconds
+              {filteredRows.length} ambulance{filteredRows.length === 1 ? '' : 's'} on the map · updates every few seconds
             </CardDescription>
           </div>
           <label className="flex items-center gap-2 text-sm font-medium">
@@ -454,7 +373,7 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
                 <Input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search name or vehicle"
+                  placeholder="Search vendor, vehicle or driver"
                   className="pl-9"
                 />
               </div>
@@ -492,19 +411,19 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
               {filteredRows.length === 0 && (
                 <div className="rounded-lg border border-dashed border-navy-200 p-6 text-center text-sm text-navy-400">
-                  No responders match these filters.
+                  No ambulances match these filters.
                 </div>
               )}
               {filteredRows.map((row) => {
                 const displayStatus = row.stale ? 'offline' : row.status;
                 return (
                   <button
-                    key={row.responder.id}
+                    key={row.ambulance.id}
                     type="button"
-                    onClick={() => setSelectedId(row.responder.id)}
+                    onClick={() => setSelectedId(row.ambulance.id)}
                     className={cn(
                       'w-full rounded-lg border p-3 text-left transition',
-                      selectedId === row.responder.id
+                      selectedId === row.ambulance.id
                         ? 'border-emergency bg-emergency-50'
                         : 'border-navy-100 bg-white hover:bg-surface'
                     )}
@@ -512,14 +431,16 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 text-sm font-semibold">
                         <Ambulance className="h-4 w-4 text-navy-400" />
-                        {row.name}
+                        {row.vendorName || row.ambulance.vehicle_number}
                       </span>
                       <Badge variant={statusVariant(displayStatus)}>
                         {row.stale ? 'Stale' : displayStatus}
                       </Badge>
                     </div>
                     <p className="mt-1 text-xs text-navy-400">
-                      {row.responder.vehicle_number} · {row.categoryName || 'Uncategorized'}
+                      {row.ambulance.vehicle_number}
+                      {row.ambulance.model ? ` · ${row.ambulance.model}` : ''} ·{' '}
+                      {row.categoryName || 'Uncategorized'}
                     </p>
                     <p className="mt-1 flex items-center gap-1 text-[11px] text-navy-400">
                       <Clock3 className="h-3 w-3" />
@@ -537,9 +458,11 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
         <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-3">
             <div>
-              <CardTitle>{selected.name}</CardTitle>
+              <CardTitle>{selected.vendorName || selected.ambulance.vehicle_number}</CardTitle>
               <CardDescription>
-                {selected.responder.vehicle_number} · {selected.categoryName || 'Uncategorized'}
+                {selected.ambulance.vehicle_number}
+                {selected.ambulance.model ? ` · ${selected.ambulance.model}` : ''} ·{' '}
+                {selected.categoryName || 'Uncategorized'}
               </CardDescription>
             </div>
             <Badge variant={statusVariant(selected.stale ? 'offline' : selected.status)}>
@@ -549,19 +472,14 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
           <CardContent className="space-y-4">
             <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
               <div>
-                <p className="text-xs text-navy-400">Phone</p>
-                {selected.phone ? (
-                  <a className="flex items-center gap-1 font-semibold" href={`tel:${selected.phone.replace(/[^\d+]/g, '')}`}>
-                    <Phone className="h-3.5 w-3.5" />
-                    {selected.phone}
-                  </a>
-                ) : (
-                  <p className="font-semibold">Not provided</p>
-                )}
+                <p className="text-xs text-navy-400">Driver</p>
+                <p className="font-semibold">{selected.ambulance.driver_name || 'Not assigned'}</p>
               </div>
               <div>
-                <p className="text-xs text-navy-400">Approval</p>
-                <p className="font-semibold">{selected.responder.approval_status}</p>
+                <p className="text-xs text-navy-400">Verification</p>
+                <p className="font-semibold">
+                  {selected.ambulance.is_active ? selected.ambulance.verification_status : 'inactive'}
+                </p>
               </div>
               <div>
                 <p className="text-xs text-navy-400">Last location</p>
@@ -577,39 +495,6 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
                 ) : (
                   <p className="font-semibold">No active trip</p>
                 )}
-              </div>
-            </div>
-
-            <div className="rounded-lg border border-navy-100 p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                <Users className="h-4 w-4 text-navy-400" />
-                Assign to booking
-              </div>
-              <p className="mt-1 text-xs text-navy-400">
-                Only searching bookings with a matching ambulance category can be assigned.
-              </p>
-              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                <select
-                  value={assignBookingId}
-                  onChange={(event) => setAssignBookingId(event.target.value)}
-                  className="h-10 flex-1 rounded-md border border-navy-200 bg-white px-3 text-sm"
-                  aria-label="Booking to assign"
-                >
-                  <option value="">Select a searching booking</option>
-                  {assignableBookings.map((booking) => (
-                    <option key={booking.id} value={booking.id}>
-                      {booking.tracking_token.slice(0, 8)} · {booking.customer_name} · {booking.pickup_address}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  type="button"
-                  variant="emergency"
-                  disabled={busy || !assignBookingId || selected.status !== 'available' || selected.stale}
-                  onClick={assignResponder}
-                >
-                  Assign
-                </Button>
               </div>
             </div>
           </CardContent>

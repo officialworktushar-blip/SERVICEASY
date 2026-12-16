@@ -265,7 +265,7 @@ async function processNoAmbulanceRefund(input: unknown): Promise<IssueRefundResu
   const admin = createAdminClient();
   const { data: booking, error: bookingError } = await admin
     .from('bookings')
-    .select('id, status, refund_flagged, assigned_responder_id')
+    .select('id, status, refund_flagged, assigned_ambulance_id')
     .eq('id', parsed.data.bookingId)
     .maybeSingle();
 
@@ -359,13 +359,14 @@ async function processNoAmbulanceRefund(input: unknown): Promise<IssueRefundResu
     };
   }
 
-  if (booking.assigned_responder_id) {
-    const { error: responderError } = await admin
-      .from('responders')
-      .update({ status: 'available', updated_at: now })
-      .eq('id', booking.assigned_responder_id);
-    if (responderError) {
-      console.error('[payments] no-ambulance responder release failed', { step: 'database' });
+  if (booking.assigned_ambulance_id) {
+    const { error: ambulanceError } = await admin
+      .from('ambulances')
+      .update({ availability: 'available', updated_at: now })
+      .eq('id', booking.assigned_ambulance_id)
+      .eq('availability', 'busy');
+    if (ambulanceError) {
+      console.error('[payments] no-ambulance ambulance release failed', { step: 'database' });
     }
   }
 

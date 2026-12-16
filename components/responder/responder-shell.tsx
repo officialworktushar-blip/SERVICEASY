@@ -2,50 +2,29 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ClipboardList, Home, RefreshCw, User, Wallet } from 'lucide-react';
+import { ClipboardList, Home } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/brand-logo';
 import { InstallAppButton } from '@/components/shared/install-app-button';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { logoutAction } from '@/lib/auth/actions';
-import type { ResponderStatus } from '@/lib/supabase/types';
 import { cn } from '@/lib/utils';
-import { useLocationSharing } from '@/src/hooks/useLocationSharing';
 
 const navigation = [
   { href: '/responder', label: 'Home', icon: Home },
-  { href: '/responder/trips', label: 'Trips', icon: ClipboardList },
-  { href: '/responder/earnings', label: 'Earnings', icon: Wallet },
-  { href: '/responder/profile', label: 'Profile', icon: User }
+  { href: '/responder/trips', label: 'Trips', icon: ClipboardList }
 ];
 
-const standalonePaths = new Set([
-  '/responder/login',
-  '/responder/register',
-  '/responder/pending',
-  '/responder/rejected',
-  '/responder/suspended'
-]);
+const standalonePaths = new Set(['/responder/login', '/responder/register']);
 
 export function ResponderShell({
   children,
-  userLabel,
-  responderId,
-  responderStatus
+  userLabel
 }: {
   children: React.ReactNode;
   userLabel: string;
-  responderId?: string | null;
-  responderStatus?: ResponderStatus | null;
 }) {
   const pathname = usePathname();
   const isStandalone = standalonePaths.has(pathname);
-  const location = useLocationSharing({
-    responderId,
-    responderStatus,
-    enabled: true,
-    standalone: isStandalone
-  });
 
   const skipLink = (
     <a
@@ -101,37 +80,9 @@ export function ResponderShell({
           </form>
         </div>
       </header>
-      {location.message && location.issue !== 'none' && (
-        <div className="mx-auto w-full max-w-3xl px-4 pt-4">
-          <Alert
-            variant={
-              location.issue === 'permission' || location.issue === 'stalled'
-                ? 'emergency'
-                : 'default'
-            }
-          >
-            <AlertTitle>Location sharing</AlertTitle>
-            <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <span>{location.message}</span>
-              {location.issue !== 'stalled' && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="self-start"
-                  onClick={location.retry}
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Retry
-                </Button>
-              )}
-            </AlertDescription>
-          </Alert>
-        </div>
-      )}
       <div id="main-content" className="mx-auto w-full max-w-3xl p-4">{children}</div>
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-navy-100 bg-white shadow-card md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-2 border-t border-navy-100 bg-white shadow-card md:hidden"
         aria-label="Responder navigation"
       >
         {navigation.map((item) => {

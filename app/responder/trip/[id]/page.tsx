@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { TripView } from '@/components/responder/trip-view';
-import { requireResponder } from '@/lib/auth';
+import { getCurrentDriverAmbulance, logAuthRedirect } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 
 export const metadata = { title: 'Trip details' };
@@ -16,8 +16,11 @@ export default async function ResponderTripPage({
   const bookingId = z.string().uuid().safeParse(params.id);
   if (!bookingId.success) notFound();
 
-  const context = await requireResponder();
-  if (!context.responder) notFound();
+  const driver = await getCurrentDriverAmbulance();
+  if (!driver) {
+    logAuthRedirect('driver_trip_missing', { path: `/responder/trip/${params.id}` });
+    notFound();
+  }
 
   const supabase = createClient();
   const { data: booking, error } = await supabase
@@ -26,13 +29,14 @@ export default async function ResponderTripPage({
       'id, status, customer_name, customer_phone, pickup_address, pickup_lat, pickup_lng, destination_text, destination_lat, destination_lng, distance_km, estimated_fare, created_at, accepted_at, on_the_way_at, arrived_at, picked_up_at, completed_at, cancelled_at'
     )
     .eq('id', bookingId.data)
-    .eq('assigned_responder_id', context.responder.id)
+    .eq('assigned_ambulance_id', driver.ambulance.id)
     .maybeSingle();
 
   if (error || !booking) notFound();
 
   return (
     <TripView
+      ambulanceId={driver.ambulance.id}
       trip={{
         id: booking.id,
         status: booking.status,

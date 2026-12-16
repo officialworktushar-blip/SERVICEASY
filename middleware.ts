@@ -2,7 +2,6 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import {
   isResponderPublicPath,
-  responderAccessRedirect,
   responderHomePath,
   responderPaths
 } from '@/lib/responder-access';
@@ -20,7 +19,6 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
 type RoleData = {
   role: UserRole | null;
-  approvalStatus: ApprovalStatus | null;
   vendorStatus: ApprovalStatus | null;
   error: unknown;
 };
@@ -28,30 +26,25 @@ type RoleData = {
 async function loadRoleData(userId: string): Promise<RoleData> {
   try {
     const admin = createAdminClient();
-    const [profileResult, responderResult, vendorResult] = await Promise.all([
+    const [profileResult, vendorResult] = await Promise.all([
       admin.from('profiles').select('role').eq('id', userId).maybeSingle(),
-      admin.from('responders').select('approval_status').eq('profile_id', userId).maybeSingle(),
       admin.from('vendors').select('approval_status').eq('profile_id', userId).maybeSingle()
     ]);
 
     if (profileResult.error) {
-      return { role: null, approvalStatus: null, vendorStatus: null, error: profileResult.error };
-    }
-    if (responderResult.error) {
-      return { role: null, approvalStatus: null, vendorStatus: null, error: responderResult.error };
+      return { role: null, vendorStatus: null, error: profileResult.error };
     }
     if (vendorResult.error) {
-      return { role: null, approvalStatus: null, vendorStatus: null, error: vendorResult.error };
+      return { role: null, vendorStatus: null, error: vendorResult.error };
     }
 
     return {
       role: profileResult.data?.role ?? null,
-      approvalStatus: responderResult.data?.approval_status ?? null,
       vendorStatus: vendorResult.data?.approval_status ?? null,
       error: null
     };
   } catch (error) {
-    return { role: null, approvalStatus: null, vendorStatus: null, error };
+    return { role: null, vendorStatus: null, error };
   }
 }
 
@@ -242,7 +235,7 @@ export async function middleware(request: NextRequest) {
 
   if (isResponderPublicPath(pathname)) {
     if (user) {
-      const { role, approvalStatus, error } = await loadRoleData(user.id);
+      const { role, error } = await loadRoleData(user.id);
       if (error) {
         logAuthRedirect('responder_login_role_lookup_failed', {
           userId: user.id,
@@ -250,12 +243,8 @@ export async function middleware(request: NextRequest) {
           ...errorDetails(error)
         });
       } else if (role === 'responder') {
-        logAuthRedirect('responder_already_signed_in', {
-          userId: user.id,
-          pathname,
-          approvalStatus
-        });
-        return redirectTo(responderHomePath(approvalStatus));
+        logAuthRedirect('responder_already_signed_in', { userId: user.id, pathname });
+        return redirectTo(responderHomePath());
       }
     }
     return withCookies(response);
@@ -266,7 +255,7 @@ export async function middleware(request: NextRequest) {
     return redirectTo(responderPaths.login, pathname + request.nextUrl.search);
   }
 
-  const { role, approvalStatus, error } = await loadRoleData(user.id);
+  const { role, error } = await loadRoleData(user.id);
   if (error || role === null) {
     logAuthRedirect('responder_role_lookup_failed', {
       userId: user.id,
@@ -279,17 +268,6 @@ export async function middleware(request: NextRequest) {
   if (role !== 'responder') {
     logAuthRedirect('responder_role_not_responder', { userId: user.id, pathname, role });
     return redirectTo('/unauthorized');
-  }
-
-  const accessRedirect = responderAccessRedirect(pathname, approvalStatus);
-  if (accessRedirect) {
-    logAuthRedirect('responder_access_redirect', {
-      userId: user.id,
-      pathname,
-      approvalStatus,
-      redirectTo: accessRedirect
-    });
-    return redirectTo(accessRedirect);
   }
 
   return withCookies(response);

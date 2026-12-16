@@ -188,6 +188,16 @@ export const settingsMutationSchema = z
       .int()
       .min(15)
       .max(900),
+    vendorOfferCount: z
+      .number({ invalid_type_error: 'Enter a valid vendor offer count' })
+      .int()
+      .min(1)
+      .max(30),
+    vendorOfferTimeoutSeconds: z
+      .number({ invalid_type_error: 'Enter a valid vendor offer timeout' })
+      .int()
+      .min(15)
+      .max(900),
     responderStaleTimeoutSeconds: z
       .number({ invalid_type_error: 'Enter a valid stale timeout' })
       .int()

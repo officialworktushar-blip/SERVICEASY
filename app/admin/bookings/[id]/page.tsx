@@ -20,8 +20,7 @@ export default async function AdminBookingDetailPage({ params }: { params: { id:
     { data: hospital },
     { data: payment },
     { data: refunds },
-    { data: requests },
-    { data: candidates }
+    { data: requests }
   ] = await Promise.all([
     supabase.from('ambulance_categories').select('name').eq('id', booking.category_id).maybeSingle(),
     booking.hospital_id
@@ -41,56 +40,78 @@ export default async function AdminBookingDetailPage({ params }: { params: { id:
       .order('created_at', { ascending: false }),
     supabase
       .from('booking_requests')
-      .select('id, responder_id, status, distance_km, sent_at, responded_at')
+      .select('id, vendor_id, suggested_ambulance_id, ambulance_id, status, distance_km, sent_at, responded_at')
       .eq('booking_id', booking.id)
-      .order('sent_at', { ascending: false }),
-    supabase
-      .from('responders')
-      .select('id, profile_id, status, vehicle_number, category_id')
-      .eq('approval_status', 'approved')
-      .eq('status', 'available')
-      .eq('category_id', booking.category_id)
+      .order('sent_at', { ascending: false })
   ]);
 
   const requestRows = requests ?? [];
-  const candidateRows = candidates ?? [];
-  const responderIds = [
+  const vendorIds = [...new Set(requestRows.map((row) => row.vendor_id))];
+  const ambulanceIds = [
     ...new Set(
       [
-        booking.assigned_responder_id,
-        ...requestRows.map((row) => row.responder_id),
-        ...candidateRows.map((row) => row.id)
+        booking.assigned_ambulance_id,
+        ...requestRows.map((row) => row.suggested_ambulance_id),
+        ...requestRows.map((row) => row.ambulance_id)
       ].filter((id): id is string => Boolean(id))
     )
   ];
-  const { data: responders } = responderIds.length
-    ? await supabase
-        .from('responders')
-        .select('id, profile_id, status, vehicle_number, category_id')
-        .in('id', responderIds)
-    : { data: [] };
-  const responderMap = new Map((responders ?? []).map((row) => [row.id, row]));
-  const profileIds = [...new Set((responders ?? []).map((row) => row.profile_id))];
-  const { data: profiles } = profileIds.length
-    ? await supabase.from('profiles').select('id, full_name, phone').in('id', profileIds)
-    : { data: [] };
-  const profileMap = new Map((profiles ?? []).map((row) => [row.id, row]));
-  const responderName = (responderId: string | null) => {
-    if (!responderId) return null;
-    const responder = responderMap.get(responderId);
-    return responder ? profileMap.get(responder.profile_id)?.full_name || null : null;
-  };
 
-  const assigned = booking.assigned_responder_id ? responderMap.get(booking.assigned_responder_id) : undefined;
-  const { data: location } = assigned
+  const [{ data: vendors }, { data: requestAmbulances }] = await Promise.all([
+    vendorIds.length
+      ? supabase.from('vendors').select('id, business_name').in('id', vendorIds)
+      : Promise.resolve({ data: [] }),
+    ambulanceIds.length
+      ? supabase
+          .from('ambulances')
+          .select('id, vehicle_number, model, vendor_id')
+          .in('id', ambulanceIds)
+      : Promise.resolve({ data: [] })
+  ]);
+
+  const vendorMap = new Map((vendors ?? []).map((row) => [row.id, row.business_name]));
+  const ambulanceMap = new Map((requestAmbulances ?? []).map((row) => [row.id, row]));
+
+  // The assigned ambulance may not appear in the request rows (e.g. changed
+  // after acceptance), so fetch it separately when needed.
+  const { data: assignedDetailRow } = booking.assigned_ambulance_id
     ? await supabase
-        .from('responder_locations')
-        .select('responder_id, lat, lng, heading, speed, updated_at')
-        .eq('responder_id', assigned.id)
+        .from('ambulances')
+        .select('vehicle_number, model, driver_name, driver_phone, availability, vendor_id')
+        .eq('id', booking.assigned_ambulance_id)
+        .maybeSingle()
+    : { data: null };
+
+  let assignedVendorName: string | null = null;
+  if (assignedDetailRow?.vendor_id) {
+    const known = vendorMap.get(assignedDetailRow.vendor_id);
+    if (known) {
+      assignedVendorName = known;
+    } else {
+      const { data: assignedVendor } = await supabase
+        .from('vendors')
+        .select('business_name')
+        .eq('id', assignedDetailRow.vendor_id)
+        .maybeSingle();
+      assignedVendorName = assignedVendor?.business_name ?? null;
+    }
+  }
+
+  const { data: location } = booking.assigned_ambulance_id
+    ? await supabase
+        .from('ambulance_locations')
+        .select('ambulance_id, lat, lng, heading, speed, updated_at')
+        .eq('ambulance_id', booking.assigned_ambulance_id)
         .maybeSingle()
     : { data: null };
 
   const refundRows = refunds ?? [];
+  const ambulanceLabel = (id: string | null) => {
+    if (!id) return null;
+    const row = ambulanceMap.get(id);
+    return row ? row.vehicle_number : null;
+  };
+
   const data: BookingDetailData = {
     booking: {
       id: booking.id,
@@ -107,7 +128,7 @@ export default async function AdminBookingDetailPage({ params }: { params: { id:
       estimated_fare: booking.estimated_fare,
       booking_fee: booking.booking_fee,
       status: booking.status,
-      assigned_responder_id: booking.assigned_responder_id,
+      assigned_ambulance_id: booking.assigned_ambulance_id,
       refund_flagged: booking.refund_flagged,
       cancellation_reason: booking.cancellation_reason,
       search_started_at: booking.search_started_at,
@@ -121,18 +142,20 @@ export default async function AdminBookingDetailPage({ params }: { params: { id:
     },
     categoryName: category?.name || 'Ambulance',
     hospitalName: hospital?.name || null,
-    responder: assigned
+    ambulance: assignedDetailRow
       ? {
-          id: assigned.id,
-          name: profileMap.get(assigned.profile_id)?.full_name || null,
-          phone: profileMap.get(assigned.profile_id)?.phone || null,
-          vehicle_number: assigned.vehicle_number,
-          status: assigned.status
+          id: booking.assigned_ambulance_id ?? '',
+          vehicleNumber: assignedDetailRow.vehicle_number,
+          model: assignedDetailRow.model,
+          driverName: assignedDetailRow.driver_name,
+          driverPhone: assignedDetailRow.driver_phone,
+          vendorName: assignedVendorName,
+          availability: assignedDetailRow.availability
         }
       : null,
     location: location
       ? {
-          responder_id: location.responder_id,
+          ambulance_id: location.ambulance_id,
           lat: location.lat,
           lng: location.lng,
           heading: location.heading,
@@ -163,15 +186,11 @@ export default async function AdminBookingDetailPage({ params }: { params: { id:
       reason: row.reason,
       created_at: row.created_at
     })),
-    candidates: candidateRows.map((row) => ({
-      id: row.id,
-      name: profileMap.get(row.profile_id)?.full_name || null,
-      vehicleNumber: row.vehicle_number,
-      status: row.status
-    })),
     requests: requestRows.map((row) => ({
       id: row.id,
-      responderName: responderName(row.responder_id),
+      vendorName: vendorMap.get(row.vendor_id) ?? null,
+      ambulanceLabel:
+        ambulanceLabel(row.ambulance_id) ?? ambulanceLabel(row.suggested_ambulance_id),
       status: row.status,
       distanceKm: row.distance_km,
       sentAt: row.sent_at,

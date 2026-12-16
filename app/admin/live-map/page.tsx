@@ -10,54 +10,50 @@ export default async function AdminLiveMapPage() {
   const supabase = createClient();
 
   const [
-    { data: responderRows },
+    { data: ambulanceRows },
+    { data: vendorRows },
     { data: categoryRows },
     { data: locationRows },
     { data: hospitalRows },
     { data: bookingRows }
   ] = await Promise.all([
     supabase
-      .from('responders')
-      .select('id, profile_id, status, approval_status, vehicle_number, category_id, last_seen_at')
+      .from('ambulances')
+      .select(
+        'id, vehicle_number, model, availability, category_id, vendor_id, driver_name, verification_status, is_active'
+      )
       .order('created_at', { ascending: false }),
+    supabase.from('vendors').select('id, business_name'),
     supabase.from('ambulance_categories').select('id, name'),
     supabase
-      .from('responder_locations')
-      .select('responder_id, lat, lng, heading, speed, updated_at'),
+      .from('ambulance_locations')
+      .select('ambulance_id, lat, lng, heading, speed, updated_at'),
     supabase
       .from('hospitals')
       .select('id, name, address, type, emergency_available, lat, lng')
       .eq('is_active', true),
     supabase
       .from('bookings')
-      .select('id, tracking_token, status, category_id, assigned_responder_id, pickup_address, customer_name')
+      .select('id, tracking_token, status, category_id, assigned_ambulance_id, pickup_address, customer_name')
       .in('status', ['searching', 'accepted', 'on_the_way', 'arrived', 'picked_up'])
   ]);
 
-  const responders = responderRows ?? [];
-  const profileIds = responders.map((row) => row.profile_id);
-  const { data: profileRows } = profileIds.length
-    ? await supabase.from('profiles').select('id, full_name, phone').in('id', profileIds)
-    : { data: [] };
-
   const data: LiveMapData = {
-    responders: responders.map((row) => ({
+    ambulances: (ambulanceRows ?? []).map((row) => ({
       id: row.id,
-      profile_id: row.profile_id,
-      status: row.status,
-      approval_status: row.approval_status,
       vehicle_number: row.vehicle_number,
+      model: row.model,
+      availability: row.availability,
       category_id: row.category_id,
-      last_seen_at: row.last_seen_at
+      vendor_id: row.vendor_id,
+      driver_name: row.driver_name,
+      verification_status: row.verification_status,
+      is_active: row.is_active
     })),
-    profiles: (profileRows ?? []).map((row) => ({
-      id: row.id,
-      full_name: row.full_name,
-      phone: row.phone
-    })),
+    vendors: (vendorRows ?? []).map((row) => ({ id: row.id, business_name: row.business_name })),
     categories: (categoryRows ?? []).map((row) => ({ id: row.id, name: row.name })),
     locations: (locationRows ?? []).map((row) => ({
-      responder_id: row.responder_id,
+      ambulance_id: row.ambulance_id,
       lat: row.lat,
       lng: row.lng,
       heading: row.heading,
@@ -78,7 +74,7 @@ export default async function AdminLiveMapPage() {
       tracking_token: row.tracking_token,
       status: row.status,
       category_id: row.category_id,
-      assigned_responder_id: row.assigned_responder_id,
+      assigned_ambulance_id: row.assigned_ambulance_id,
       pickup_address: row.pickup_address,
       customer_name: row.customer_name
     }))

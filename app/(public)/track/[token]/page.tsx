@@ -6,8 +6,7 @@ import { CallFallback } from '@/components/booking/call-fallback';
 import { PageHeader } from '@/components/shared/state';
 import {
   bookingStatusValues,
-  paymentStatusValues,
-  responderStatusValues
+  paymentStatusValues
 } from '@/lib/enums';
 import { defaultSettings, getAppSettings } from '@/lib/settings';
 import { createClient } from '@/lib/supabase/server';
@@ -49,12 +48,27 @@ const trackingSchema = z.object({
     completed_at: z.string().nullable(),
     cancelled_at: z.string().nullable()
   }),
-  responder: z
+  vendor: z
     .object({
-      name: z.string().nullable(),
-      phone: z.string().nullable(),
+      business_name: z.string(),
+      phone: z.string().nullable()
+    })
+    .nullable(),
+  ambulance: z
+    .object({
       vehicle_number: z.string(),
-      status: z.enum(responderStatusValues)
+      model: z.string().nullable(),
+      driver_name: z.string().nullable(),
+      driver_phone: z.string().nullable()
+    })
+    .nullable(),
+  ambulance_location: z
+    .object({
+      lat: z.coerce.number(),
+      lng: z.coerce.number(),
+      heading: z.coerce.number().nullable(),
+      speed: z.coerce.number().nullable(),
+      updated_at: z.string()
     })
     .nullable(),
   payment: z

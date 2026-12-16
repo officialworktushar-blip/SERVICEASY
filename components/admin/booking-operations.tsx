@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
-import { Ban, CreditCard, RefreshCw, UserCheck } from 'lucide-react';
+import { Ban, CreditCard } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,18 +20,12 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { formatCurrency, titleCase } from '@/lib/utils';
-
-export type BookingResponderOption = {
-  id: string;
-  name: string | null;
-  vehicleNumber: string;
-  status: string;
-};
+import { formatCurrency } from '@/lib/utils';
 
 export type BookingRequestRow = {
   id: string;
-  responderName: string | null;
+  vendorName: string | null;
+  ambulanceLabel: string | null;
   status: string;
   distanceKm: number;
   sentAt: string;
@@ -41,8 +35,6 @@ export type BookingRequestRow = {
 export type BookingOperationsProps = {
   bookingId: string;
   status: string;
-  categoryName: string;
-  candidates: BookingResponderOption[];
   payment: {
     razorpayPaymentId: string;
     amount: number;
@@ -58,13 +50,10 @@ const responseSchema = z.object({
   auditWarning: z.boolean().optional()
 });
 
-export function BookingOperations({ bookingId, status, categoryName, candidates, payment }: BookingOperationsProps) {
+export function BookingOperations({ bookingId, status, payment }: BookingOperationsProps) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
-  const [assignmentOpen, setAssignmentOpen] = useState(false);
-  const [assignmentMode, setAssignmentMode] = useState<'assign' | 'reassign'>('assign');
-  const [responderId, setResponderId] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [refundOpen, setRefundOpen] = useState(false);
@@ -73,8 +62,6 @@ export function BookingOperations({ bookingId, status, categoryName, candidates,
   const [refundKey, setRefundKey] = useState('');
 
   const remaining = payment ? Math.max(0, payment.amount - payment.refunded) : 0;
-  const canAssign = status === 'searching';
-  const canReassign = ['accepted', 'on_the_way', 'arrived'].includes(status);
   const canCancel = ['pending_payment', 'searching', 'accepted', 'on_the_way', 'arrived', 'picked_up'].includes(status);
   const canRefund = Boolean(payment?.razorpayPaymentId && remaining > 0);
 
@@ -101,10 +88,8 @@ export function BookingOperations({ bookingId, status, categoryName, candidates,
           ? `${successText} Audit logging failed; ask an administrator to review this action.`
           : successText
       });
-      setAssignmentOpen(false);
       setCancelOpen(false);
       setRefundOpen(false);
-      setResponderId('');
       setCancelReason('');
       setRefundAmount('');
       setRefundReason('');
@@ -119,17 +104,11 @@ export function BookingOperations({ bookingId, status, categoryName, candidates,
     }
   }
 
-  function openAssignment(mode: 'assign' | 'reassign') {
-    setAssignmentMode(mode);
-    setResponderId('');
-    setAssignmentOpen(true);
-  }
-
   return (
     <Card>
       <CardHeader>
         <CardTitle>Operations</CardTitle>
-        <CardDescription>Manual assignment, cancellation and refunds are audit logged.</CardDescription>
+        <CardDescription>Cancellation and refunds are audit logged.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {message && (
@@ -139,65 +118,6 @@ export function BookingOperations({ bookingId, status, categoryName, candidates,
         )}
 
         <div className="flex flex-wrap gap-2">
-          <Dialog open={assignmentOpen} onOpenChange={setAssignmentOpen}>
-            <DialogTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={!canAssign && !canReassign}
-                onClick={() => openAssignment(canAssign ? 'assign' : 'reassign')}
-              >
-                <UserCheck className="h-4 w-4" />
-                {canAssign ? 'Assign responder' : canReassign ? 'Reassign responder' : 'Assignment unavailable'}
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>{assignmentMode === 'assign' ? 'Assign responder' : 'Reassign responder'}</DialogTitle>
-                <DialogDescription>
-                  Available approved {categoryName} responders can take this booking.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="space-y-2">
-                <Label htmlFor="responder">Responder</Label>
-                <select
-                  id="responder"
-                  className="h-10 w-full rounded-md border border-navy-200 bg-white px-3 text-sm"
-                  value={responderId}
-                  onChange={(event) => setResponderId(event.target.value)}
-                >
-                  <option value="">Select a responder</option>
-                  {candidates.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.name || 'Unnamed'} · {option.vehicleNumber} · {titleCase(option.status)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {candidates.length === 0 && (
-                <p className="text-sm text-navy-400">No approved responder is currently available in this category.</p>
-              )}
-              <DialogFooter>
-                <Button type="button" variant="ghost" onClick={() => setAssignmentOpen(false)}>Cancel</Button>
-                <Button
-                  type="button"
-                  disabled={!responderId || candidates.length === 0 || busy !== null}
-                  onClick={() =>
-                    void submit(
-                      `/api/admin/bookings/${bookingId}/assign`,
-                      { responderId, mode: assignmentMode },
-                      'assignment',
-                      assignmentMode === 'assign' ? 'Responder assigned.' : 'Responder reassigned.'
-                    )
-                  }
-                >
-                  {busy === 'assignment' ? 'Saving…' : 'Confirm'}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-
           <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
             <DialogTrigger asChild>
               <Button type="button" variant="outline" size="sm" disabled={!canCancel} onClick={() => setCancelOpen(true)}>
@@ -321,12 +241,7 @@ export function BookingOperations({ bookingId, status, categoryName, candidates,
           </Dialog>
         </div>
 
-        {status === 'searching' && candidates.length === 0 && (
-          <Badge variant="warning">No available {categoryName} responder right now</Badge>
-        )}
         {payment && remaining === 0 && <Badge variant="success">Fully refunded</Badge>}
-
-        {busy === 'assignment' && <RefreshCw className="h-4 w-4 animate-spin text-navy-400" />}
       </CardContent>
     </Card>
   );

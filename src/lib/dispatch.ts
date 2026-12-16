@@ -32,10 +32,9 @@ const sentRequestSchema = z.object({
 });
 
 const candidateSchema = z.object({
-  responder_id: z.string().uuid(),
-  distance_km: z.coerce.number().nonnegative(),
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180)
+  vendor_id: z.string().uuid(),
+  ambulance_id: z.string().uuid(),
+  distance_km: z.coerce.number().nonnegative()
 });
 
 function emptyCounts(): DispatchCounts {
@@ -72,7 +71,7 @@ export async function runDispatchForBooking(
 
   const { data: expiredRows, error: expireError } = await client
     .from('booking_requests')
-    .update({ status: 'expired' })
+    .update({ status: 'expired', responded_at: nowIso })
     .eq('booking_id', bookingId)
     .eq('status', 'sent')
     .lt('expires_at', nowIso)
@@ -122,7 +121,7 @@ export async function runDispatchForBooking(
   );
   const radiusWindowSeconds = Math.max(
     settings.expandEverySeconds,
-    settings.acceptTimeoutSeconds
+    settings.vendorOfferTimeoutSeconds
   );
   const noAmbulanceDeadlineMs =
     startedAtMs + (maxSteps + 1) * radiusWindowSeconds * 1000;
@@ -141,47 +140,59 @@ export async function runDispatchForBooking(
 
   if (sentRequests.data.length > 0) return counts;
 
-  const { data: candidateRows, error: candidateError } = await client.rpc('find_nearby_responders', {
-    p_booking_id: bookingId,
-    p_radius_km: targetRadius,
-    p_limit: settings.notifyCount
-  });
+  const { data: candidateRows, error: candidateError } = await client.rpc(
+    'find_nearby_vendor_ambulances',
+    {
+      p_booking_id: bookingId,
+      p_radius_km: targetRadius,
+      p_limit: settings.vendorOfferCount
+    }
+  );
 
-  if (candidateError) throw new Error('Nearby responder lookup failed.');
+  if (candidateError) throw new Error('Nearby vendor ambulance lookup failed.');
 
   const candidates = z.array(candidateSchema).safeParse(candidateRows ?? []);
-  if (!candidates.success) throw new Error('Nearby responder response was invalid.');
+  if (!candidates.success) throw new Error('Nearby vendor ambulance response was invalid.');
   if (candidates.data.length === 0) return counts;
 
-  const expiresAt = new Date(nowMs + settings.acceptTimeoutSeconds * 1000).toISOString();
-  const rows: {
-    booking_id: string;
-    responder_id: string;
-    status: 'sent';
-    distance_km: number;
-    sent_at: string;
-    expires_at: string;
-    responded_at: null;
-  }[] = candidates.data.map((candidate) => ({
-    booking_id: bookingId,
-    responder_id: candidate.responder_id,
-    status: 'sent',
-    distance_km: candidate.distance_km,
-    sent_at: nowIso,
-    expires_at: expiresAt,
-    responded_at: null
-  }));
+  const expiresAt = new Date(nowMs + settings.vendorOfferTimeoutSeconds * 1000).toISOString();
 
-  const { data: insertedRows, error: insertError } = await client
-    .from('booking_requests')
-    .upsert(rows, {
-      onConflict: 'booking_id,responder_id',
-      ignoreDuplicates: true
-    })
-    .select('id');
+  // booking_requests has a partial unique index on (booking_id, vendor_id)
+  // that PostgREST cannot target with ON CONFLICT, so rows are inserted
+  // individually; a concurrent dispatch run simply skips duplicates.
+  for (const candidate of candidates.data) {
+    const { data: inserted, error: insertError } = await client
+      .from('booking_requests')
+      .insert({
+        booking_id: bookingId,
+        vendor_id: candidate.vendor_id,
+        suggested_ambulance_id: candidate.ambulance_id,
+        status: 'sent',
+        distance_km: candidate.distance_km,
+        sent_at: nowIso,
+        expires_at: expiresAt,
+        responded_at: null
+      })
+      .select('id');
 
-  if (insertError) throw new Error('Could not create dispatch requests.');
-  counts.requests = insertedRows?.length ?? 0;
+    if (insertError) {
+      const duplicate =
+        insertError.code === '23505' ||
+        (insertError.message || '').includes('booking_requests_booking_vendor_key');
+      if (!duplicate) {
+        console.error('[dispatch] request insert failed', {
+          bookingId,
+          vendorId: candidate.vendor_id,
+          message: insertError.message,
+          code: insertError.code
+        });
+        counts.failed += 1;
+        continue;
+      }
+      continue;
+    }
+    counts.requests += inserted?.length ?? 0;
+  }
 
   return counts;
 }
@@ -212,6 +223,7 @@ export async function runDispatch(): Promise<DispatchSummary> {
       summary.expanded += counts.expanded;
       summary.requests += counts.requests;
       summary.noAmbulanceFound += counts.noAmbulanceFound;
+      summary.failed += counts.failed;
     } catch {
       summary.failed += 1;
       console.error('[dispatch] booking dispatch failed', { bookingId: booking.id });

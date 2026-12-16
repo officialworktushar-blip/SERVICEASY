@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatusBadge } from '@/components/shared/state';
 import { createClient } from '@/lib/supabase/client';
-import type { BookingStatus, PaymentStatus, ResponderStatus } from '@/lib/supabase/types';
+import type { BookingStatus, PaymentStatus } from '@/lib/supabase/types';
 import { cn, formatCurrency } from '@/lib/utils';
 
 type TrackingData = {
@@ -46,11 +46,22 @@ type TrackingData = {
     completed_at: string | null;
     cancelled_at: string | null;
   };
-  responder: {
-    name: string | null;
+  vendor: {
+    business_name: string;
     phone: string | null;
+  } | null;
+  ambulance: {
     vehicle_number: string;
-    status: ResponderStatus;
+    model: string | null;
+    driver_name: string | null;
+    driver_phone: string | null;
+  } | null;
+  ambulance_location: {
+    lat: number;
+    lng: number;
+    heading: number | null;
+    speed: number | null;
+    updated_at: string;
   } | null;
   payment: {
     status: PaymentStatus;
@@ -61,7 +72,6 @@ type TrackingData = {
 };
 
 type LiveLocation = {
-  responder_id: string;
   lat: number;
   lng: number;
   heading: number | null;
@@ -69,13 +79,41 @@ type LiveLocation = {
   updated_at: string;
 };
 
-const liveLocationSchema = z.object({
-  responder_id: z.string().uuid(),
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180),
-  heading: z.number().nullable().optional(),
-  speed: z.number().nullable().optional(),
-  updated_at: z.string()
+const pollPayloadSchema = z.object({
+  status: z
+    .enum([
+      'pending_payment',
+      'searching',
+      'accepted',
+      'on_the_way',
+      'arrived',
+      'picked_up',
+      'completed',
+      'cancelled',
+      'no_ambulance_found'
+    ])
+    .optional(),
+  timestamps: z
+    .object({
+      created_at: z.string(),
+      accepted_at: z.string().nullable(),
+      on_the_way_at: z.string().nullable(),
+      arrived_at: z.string().nullable(),
+      picked_up_at: z.string().nullable(),
+      completed_at: z.string().nullable(),
+      cancelled_at: z.string().nullable()
+    })
+    .optional(),
+  ambulance_location: z
+    .object({
+      lat: z.coerce.number().min(-90).max(90),
+      lng: z.coerce.number().min(-180).max(180),
+      heading: z.coerce.number().nullable(),
+      speed: z.coerce.number().nullable(),
+      updated_at: z.string()
+    })
+    .nullable()
+    .optional()
 });
 
 const trackingBroadcastSchema = z
@@ -153,8 +191,9 @@ function haversineKm(from: LatLng, to: LatLng) {
   return 2 * radius * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-function etaMinutes(distanceKm: number) {
-  return Math.max(1, Math.round((distanceKm / 30) * 60));
+function etaMinutes(distanceKm: number, speedKmh?: number | null) {
+  const speed = speedKmh && speedKmh > 5 ? speedKmh : 30;
+  return Math.max(1, Math.round((distanceKm / speed) * 60));
 }
 
 const broadcastEnvelopeSchema = z.object({
@@ -180,12 +219,10 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
   const router = useRouter();
   const [status, setStatus] = useState<BookingStatus>(booking.status);
   const [timestamps, setTimestamps] = useState(booking.timestamps);
-  const [location, setLocation] = useState<LiveLocation | null>(null);
+  const [location, setLocation] = useState<LiveLocation | null>(booking.ambulance_location);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mountedRef = useRef(true);
-  const responderVehicleRef = useRef(booking.responder?.vehicle_number ?? null);
-  responderVehicleRef.current = booking.responder?.vehicle_number ?? null;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -203,54 +240,58 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
     if (nextTimestamps) {
       setTimestamps((current) => ({ ...current, ...nextTimestamps }));
     }
-
-    if (
-      typeof parsed.data.lat === 'number' &&
-      typeof parsed.data.lng === 'number' &&
-      parsed.data.updated_at
-    ) {
-      setLocation({
-        responder_id: parsed.data.responder_id || responderVehicleRef.current || 'ambulance',
-        lat: parsed.data.lat,
-        lng: parsed.data.lng,
-        heading: parsed.data.heading ?? null,
-        speed: parsed.data.speed ?? null,
-        updated_at: parsed.data.updated_at
-      });
-    }
   }, []);
 
+  const isLiveStatus =
+    status === 'accepted' ||
+    status === 'on_the_way' ||
+    status === 'arrived' ||
+    status === 'picked_up';
+
+  // Poll the token RPC for status and the ambulance's live position.
   useEffect(() => {
+    if (!isLiveStatus) return;
+
     const supabase = createClient();
     let active = true;
 
-    async function loadLiveLocation() {
+    async function poll() {
       try {
-        const { data, error } = await supabase.rpc('get_booking_live_location', {
+        const { data, error } = await supabase.rpc('get_booking_by_token', {
           p_token: booking.tracking_token
         });
         if (!active) return;
         if (error) {
-          setNotice('Could not load the live location.');
+          console.error('[track] poll failed', {
+            step: 'get_booking_by_token',
+            message: error.message,
+            code: error.code
+          });
           return;
         }
-        const parsed = liveLocationSchema.safeParse(data);
-        if (parsed.success) {
+        const parsed = pollPayloadSchema.safeParse(data);
+        if (!parsed.success) return;
+
+        if (parsed.data.status) setStatus(parsed.data.status);
+        if (parsed.data.timestamps) {
+          setTimestamps((current) => ({ ...current, ...parsed.data.timestamps }));
+        }
+        if (parsed.data.ambulance_location) {
           setLocation({
-            responder_id: parsed.data.responder_id,
-            lat: parsed.data.lat,
-            lng: parsed.data.lng,
-            heading: parsed.data.heading ?? null,
-            speed: parsed.data.speed ?? null,
-            updated_at: parsed.data.updated_at
+            lat: parsed.data.ambulance_location.lat,
+            lng: parsed.data.ambulance_location.lng,
+            heading: parsed.data.ambulance_location.heading ?? null,
+            speed: parsed.data.ambulance_location.speed ?? null,
+            updated_at: parsed.data.ambulance_location.updated_at
           });
         }
       } catch {
-        if (active) setNotice('Could not load the live location.');
+        // Transient network errors are retried on the next tick.
       }
     }
 
-    void loadLiveLocation();
+    void poll();
+    const interval = window.setInterval(() => void poll(), 5000);
 
     const channel = supabase
       .channel(`booking:${booking.tracking_token}`, { config: { private: true } })
@@ -260,9 +301,10 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
 
     return () => {
       active = false;
+      window.clearInterval(interval);
       void supabase.removeChannel(channel);
     };
-  }, [booking.tracking_token, handleBroadcast]);
+  }, [booking.tracking_token, handleBroadcast, isLiveStatus]);
 
   const destinationLat = booking.destination.lat ?? null;
   const destinationLng = booking.destination.lng ?? null;
@@ -288,7 +330,7 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
     () => (locationLat !== null && locationLng !== null ? { lat: locationLat, lng: locationLng } : null),
     [locationLat, locationLng]
   );
-  const showAmbulance = status === 'accepted' || status === 'on_the_way' || status === 'arrived' || status === 'picked_up';
+  const showAmbulance = isLiveStatus;
   const fitTo = useMemo<LatLng[]>(
     () => [
       pickup,
@@ -348,15 +390,15 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
     if (status === 'searching' || status === 'pending_payment') return null;
 
     if (status === 'picked_up' && ambulance && destination) {
-      return etaMinutes(haversineKm(ambulance, destination));
+      return etaMinutes(haversineKm(ambulance, destination), location?.speed);
     }
 
     if (ambulance && status !== 'arrived') {
-      return etaMinutes(haversineKm(ambulance, pickup));
+      return etaMinutes(haversineKm(ambulance, pickup), location?.speed);
     }
 
     return etaMinutes(booking.distance_km);
-  }, [ambulance, booking.distance_km, destination, pickup, status]);
+  }, [ambulance, booking.distance_km, destination, location?.speed, pickup, status]);
 
   const canCancel = status === 'pending_payment' || status === 'searching';
   const refundState =
@@ -509,26 +551,38 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
         </CardContent>
       </Card>
 
-      {booking.responder && (status === 'accepted' || status === 'on_the_way' || status === 'arrived' || status === 'picked_up') && (
+      {(booking.vendor || booking.ambulance) && isLiveStatus && (
         <Card>
           <CardHeader>
-            <CardTitle>Your responder</CardTitle>
+            <CardTitle>Your ambulance</CardTitle>
             <CardDescription>Live location updates as the ambulance moves.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
               <div className="grid h-12 w-12 place-items-center rounded-full bg-navy-100 text-sm font-bold text-navy">
-                {(booking.responder.name || 'R')
+                {(booking.vendor?.business_name || booking.ambulance?.vehicle_number || 'A')
                   .split(' ')
                   .map((part) => part[0])
                   .slice(0, 2)
                   .join('')}
               </div>
               <div>
-                <p className="font-semibold">{booking.responder.name || 'Responder'}</p>
-                <p className="text-xs text-navy-400">
-                  {booking.category.name} · {booking.responder.vehicle_number}
+                <p className="font-semibold">
+                  {booking.vendor?.business_name ?? 'Ambulance service'}
                 </p>
+                <p className="text-xs text-navy-400">
+                  {booking.category.name}
+                  {booking.ambulance
+                    ? ` · ${booking.ambulance.vehicle_number}${
+                        booking.ambulance.model ? ` (${booking.ambulance.model})` : ''
+                      }`
+                    : ''}
+                </p>
+                {booking.ambulance?.driver_name ? (
+                  <p className="mt-1 text-xs text-navy-400">
+                    Driver: {booking.ambulance.driver_name}
+                  </p>
+                ) : null}
                 {location && (
                   <p className="mt-1 text-xs text-navy-400">
                     Located {formatDate(location.updated_at)}
@@ -536,11 +590,11 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
                 )}
               </div>
             </div>
-            {booking.responder.phone && (
+            {booking.ambulance?.driver_phone && (
               <Button asChild variant="emergency" size="sm">
-                <a href={`tel:${booking.responder.phone.replace(/[^\d+]/g, '')}`}>
+                <a href={`tel:${booking.ambulance.driver_phone.replace(/[^\d+]/g, '')}`}>
                   <PhoneCall className="h-4 w-4" />
-                  Call responder
+                  Call driver
                 </a>
               </Button>
             )}
@@ -551,7 +605,7 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
       <Card>
         <CardHeader>
           <CardTitle>Booking details</CardTitle>
-          <CardDescription>Shared securely with your assigned responder.</CardDescription>
+          <CardDescription>Shared securely with your assigned ambulance crew.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 text-sm sm:grid-cols-2">
           <div>
@@ -641,7 +695,7 @@ export function BookingTracker({ booking, supportPhone }: { booking: TrackingDat
           <CardDescription>
             {canCancel
               ? 'You can cancel before an ambulance accepts. After acceptance, call support to cancel safely.'
-              : 'Cancellation after dispatch is handled by support so the responder can be reassigned.'}
+              : 'Cancellation after dispatch is handled by support so the ambulance can be reassigned.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center">

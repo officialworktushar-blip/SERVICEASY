@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import type { ResponderStatus } from '@/lib/supabase/types';
 import { responderLocationSchema } from '@/lib/validation';
 
 type LocationIssue = 'none' | 'permission' | 'unavailable' | 'timeout' | 'stalled' | 'background';
@@ -43,13 +42,13 @@ function hasGeolocation() {
 }
 
 export function useLocationSharing({
-  responderId,
-  responderStatus,
+  ambulanceId,
+  activeTrip = false,
   enabled = true,
   standalone = false
 }: {
-  responderId?: string | null;
-  responderStatus?: ResponderStatus | null;
+  ambulanceId?: string | null;
+  activeTrip?: boolean;
   enabled?: boolean;
   standalone?: boolean;
 }) {
@@ -65,12 +64,10 @@ export function useLocationSharing({
   const watchId = useRef<number | null>(null);
   const wakeLock = useRef<WakeLockLike | null>(null);
   const lastSentAt = useRef(0);
-  const lastHistoryAt = useRef(0);
   const lastSuccessAt = useRef(0);
-  const autoOfflineDone = useRef(false);
-  const activeTrip = useRef(false);
   const disposedRef = useRef(false);
-  const cancelledRef = useRef(false);
+  const activeTripRef = useRef(activeTrip);
+  activeTripRef.current = activeTrip;
 
   const requestWakeLock = useCallback(async () => {
     if (!isWakeLockNavigator(navigator)) return;
@@ -100,51 +97,16 @@ export function useLocationSharing({
     }
   }, []);
 
-  const markOffline = useCallback(async () => {
-    if (!responderId || autoOfflineDone.current) return;
-    autoOfflineDone.current = true;
-
-    let failed = false;
-    try {
-      const { error } = await supabase
-        .from('responders')
-        .update({ status: 'offline', updated_at: new Date().toISOString() })
-        .eq('id', responderId);
-      failed = Boolean(error);
-    } catch {
-      failed = true;
-    }
-
-    if (cancelledRef.current) return;
-    setState({
-      active: false,
-      issue: 'stalled',
-      message: failed
-        ? 'Location updates stopped. Go offline and check your connection.'
-        : 'Location updates stopped. You were marked offline.',
-      lastSuccessAt: lastSuccessAt.current
-        ? new Date(lastSuccessAt.current).toISOString()
-        : null
-    });
-  }, [responderId, supabase]);
-
   const retry = useCallback(() => {
     setRestartKey((value) => value + 1);
   }, []);
 
-  const shouldShare = Boolean(
-    enabled &&
-      !standalone &&
-      responderId &&
-      (responderStatus === 'available' || responderStatus === 'busy')
-  );
+  const shouldShare = Boolean(enabled && !standalone && ambulanceId);
 
   useEffect(() => {
     disposedRef.current = false;
-    cancelledRef.current = false;
 
-    if (!shouldShare || !hasGeolocation()) {
-      activeTrip.current = false;
+    if (!shouldShare || !ambulanceId || !hasGeolocation()) {
       if (watchId.current !== null && hasGeolocation()) {
         navigator.geolocation.clearWatch(watchId.current);
         watchId.current = null;
@@ -164,8 +126,6 @@ export function useLocationSharing({
 
     let cancelled = false;
     const startedAt = Date.now();
-    autoOfflineDone.current = false;
-    activeTrip.current = responderStatus === 'busy';
 
     setState({
       active: true,
@@ -178,7 +138,7 @@ export function useLocationSharing({
 
     void requestWakeLock();
 
-    const sendLocation = async (position: GeolocationPosition, recordHistory: boolean) => {
+    const sendLocation = async (position: GeolocationPosition) => {
       if (cancelled) return;
 
       const parsed = responderLocationSchema.safeParse({
@@ -193,13 +153,13 @@ export function useLocationSharing({
 
       let error: Error | null = null;
       try {
-        const result = await supabase.rpc('upsert_responder_location', {
+        const result = await supabase.rpc('upsert_ambulance_location', {
+          p_ambulance_id: ambulanceId,
           p_lat: parsed.data.lat,
           p_lng: parsed.data.lng,
           p_heading: parsed.data.heading ?? null,
           p_speed: parsed.data.speed ?? null,
-          p_accuracy: parsed.data.accuracy ?? null,
-          p_record_history: recordHistory
+          p_accuracy: parsed.data.accuracy ?? null
         });
         if (result.error) error = new Error(result.error.message);
       } catch {
@@ -212,7 +172,7 @@ export function useLocationSharing({
         setState((current) => ({
           ...current,
           issue: 'unavailable',
-          message: 'Could not send your location. Check your connection and try again.'
+          message: 'Could not send the ambulance location. Check your connection and try again.'
         }));
         return;
       }
@@ -231,14 +191,11 @@ export function useLocationSharing({
         if (cancelled) return;
 
         const now = Date.now();
-        const intervalMs = activeTrip.current ? 5000 : 15000;
+        const intervalMs = activeTripRef.current ? 5000 : 15000;
         if (now - lastSentAt.current < intervalMs) return;
 
-        const recordHistory = now - lastHistoryAt.current >= 30000;
         lastSentAt.current = now;
-        if (recordHistory) lastHistoryAt.current = now;
-
-        void sendLocation(position, recordHistory);
+        void sendLocation(position);
       },
       (error) => {
         if (cancelled) return;
@@ -247,7 +204,7 @@ export function useLocationSharing({
           setState((current) => ({
             ...current,
             issue: 'permission',
-            message: 'Location access is blocked. Allow location permission to stay discoverable.'
+            message: 'Location access is blocked. Allow location permission to share the ambulance position.'
           }));
           return;
         }
@@ -271,9 +228,18 @@ export function useLocationSharing({
     );
 
     const watchdog = window.setInterval(() => {
-      if (autoOfflineDone.current) return;
       const reference = lastSuccessAt.current || startedAt;
-      if (Date.now() - reference >= 60000) void markOffline();
+      if (Date.now() - reference >= 60000) {
+        setState((current) =>
+          current.issue === 'stalled'
+            ? current
+            : {
+                ...current,
+                issue: 'stalled',
+                message: 'Location updates have stalled. Check your connection.'
+              }
+        );
+      }
     }, 5000);
 
     const onVisibilityChange = () => {
@@ -299,7 +265,6 @@ export function useLocationSharing({
     return () => {
       cancelled = true;
       disposedRef.current = true;
-      cancelledRef.current = true;
       if (watchId.current !== null && hasGeolocation()) {
         navigator.geolocation.clearWatch(watchId.current);
         watchId.current = null;
@@ -309,12 +274,10 @@ export function useLocationSharing({
       void releaseWakeLock();
     };
   }, [
+    ambulanceId,
     enabled,
-    markOffline,
     releaseWakeLock,
     requestWakeLock,
-    responderId,
-    responderStatus,
     restartKey,
     shouldShare,
     standalone,

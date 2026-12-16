@@ -22,6 +22,8 @@ export async function saveSettingsAction(formData: FormData): Promise<ActionResu
     maxRadiusKm: Number(formData.get('maxRadiusKm')),
     notifyCount: Number(formData.get('notifyCount')),
     acceptTimeoutSeconds: Number(formData.get('acceptTimeoutSeconds')),
+    vendorOfferCount: Number(formData.get('vendorOfferCount')),
+    vendorOfferTimeoutSeconds: Number(formData.get('vendorOfferTimeoutSeconds')),
     responderStaleTimeoutSeconds: Number(formData.get('responderStaleTimeoutSeconds')),
     supportPhone: formData.get('supportPhone')
   });

@@ -34,6 +34,18 @@ export type AuthVendor = {
   business_name: string;
 };
 
+export type DriverAmbulance = {
+  id: string;
+  vehicle_number: string;
+  model: string | null;
+  category_id: string;
+  availability: ResponderStatus;
+  is_active: boolean;
+  verification_status: ApprovalStatus;
+  driver_name: string | null;
+  driver_phone: string | null;
+};
+
 export type AuthContext = {
   user: AuthUser;
   profile: AuthProfile;
@@ -154,6 +166,54 @@ export async function getCurrentUser(): Promise<AuthContext | null> {
 
 export const getAuthContext = getCurrentUser;
 
+export type DriverContext = {
+  context: AuthContext;
+  ambulance: DriverAmbulance;
+};
+
+export async function getCurrentDriverAmbulance(): Promise<DriverContext | null> {
+  const context = await getCurrentUser();
+  if (!context || context.profile.role !== 'responder') return null;
+
+  try {
+    const admin = createAdminClient();
+    const { data: rows, error } = await admin
+      .from('ambulances')
+      .select(
+        'id, vehicle_number, model, category_id, availability, is_active, verification_status, driver_name, driver_phone'
+      )
+      .eq('driver_profile_id', context.user.id)
+      .order('created_at', { ascending: true })
+      .limit(1);
+
+    if (error) {
+      logAuthFailure('ambulances.driver.select', context.user.id, error);
+      return null;
+    }
+
+    const ambulance = rows?.[0];
+    if (!ambulance) return null;
+
+    return {
+      context,
+      ambulance: {
+        id: ambulance.id,
+        vehicle_number: ambulance.vehicle_number,
+        model: ambulance.model,
+        category_id: ambulance.category_id,
+        availability: ambulance.availability,
+        is_active: ambulance.is_active,
+        verification_status: ambulance.verification_status,
+        driver_name: ambulance.driver_name,
+        driver_phone: ambulance.driver_phone
+      }
+    };
+  } catch (error) {
+    logAuthFailure('ambulances.driver.select', context.user.id, error);
+    return null;
+  }
+}
+
 export type VendorContext = AuthContext & { vendor: AuthVendor };
 
 export async function getCurrentVendor(): Promise<VendorContext | null> {
@@ -171,7 +231,7 @@ export function getRoleRedirect(context: AuthContext): string {
   if (context.profile.role === 'admin') return '/admin';
 
   if (context.profile.role === 'responder') {
-    return responderHomePath(context.responder?.approval_status);
+    return responderHomePath();
   }
 
   if (context.profile.role === 'vendor') {
@@ -250,7 +310,7 @@ export async function requireResponder(): Promise<AuthContext> {
   const approval = context.responder?.approval_status ?? 'pending';
   if (approval !== 'approved') {
     logAuthRedirect('responder_not_approved', { userId: context.user.id, approval });
-    redirect(responderHomePath(approval));
+    redirect(responderHomePath());
   }
 
   return context;

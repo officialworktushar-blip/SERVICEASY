@@ -1,5 +1,14 @@
 import Link from 'next/link';
-import { Ambulance, ArrowRight, ClipboardList, Clock3, ShieldCheck } from 'lucide-react';
+import { startOfDay } from 'date-fns';
+import {
+  Ambulance,
+  ArrowRight,
+  BadgeIndianRupee,
+  CalendarCheck,
+  CheckCircle2,
+  Clock3,
+  Radio
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -60,11 +69,51 @@ export default async function VendorDashboardPage() {
     });
   }
 
+  const todayStart = startOfDay(new Date()).toISOString();
+  const [todayResult, completedResult] = await Promise.all([
+    admin
+      .from('bookings')
+      .select('id', { count: 'exact', head: true })
+      .eq('assigned_vendor_id', context.vendor.id)
+      .gte('created_at', todayStart),
+    admin
+      .from('bookings')
+      .select('estimated_fare')
+      .eq('assigned_vendor_id', context.vendor.id)
+      .eq('status', 'completed')
+      .limit(1000)
+  ]);
+
+  if (todayResult.error) {
+    console.error('[vendor/dashboard] failed to load today count', {
+      step: 'bookings.count_today',
+      userId: context.user.id,
+      message: todayResult.error.message,
+      code: errorFieldValue(todayResult.error, 'code')
+    });
+  }
+  if (completedResult.error) {
+    console.error('[vendor/dashboard] failed to load earnings', {
+      step: 'bookings.earnings',
+      userId: context.user.id,
+      message: completedResult.error.message,
+      code: errorFieldValue(completedResult.error, 'code')
+    });
+  }
+
   const fleet = ambulances ?? [];
   const recent = bookings ?? [];
-  const onlineCount = fleet.filter((item) => item.availability === 'available').length;
+  const totalCount = fleet.length;
+  const availableCount = fleet.filter((item) => item.availability === 'available').length;
+  const busyCount = fleet.filter((item) => item.availability === 'busy').length;
   const pendingCount = fleet.filter((item) => item.verification_status === 'pending').length;
-  const completedCount = recent.filter((item) => item.status === 'completed').length;
+  const todayBookings = todayResult.count ?? 0;
+  const completedRows = completedResult.data ?? [];
+  const completedCount = completedRows.length;
+  const estimatedEarnings = completedRows.reduce(
+    (sum, row) => sum + Number(row.estimated_fare || 0),
+    0
+  );
 
   return (
     <div className="space-y-5">
@@ -80,45 +129,67 @@ export default async function VendorDashboardPage() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Card>
           <CardHeader className="flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-navy-500">Fleet size</CardTitle>
             <Ambulance className="h-4 w-4 text-navy-400" />
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold">{fleet.length}</p>
-            <p className="text-xs text-navy-400">Registered ambulances</p>
+            <p className="text-2xl font-bold">{totalCount}</p>
+            <p className="text-xs text-navy-400">
+              {pendingCount} pending verification
+            </p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-navy-500">Online now</CardTitle>
+            <CardTitle className="text-sm font-medium text-navy-500">Available</CardTitle>
+            <Radio className="h-4 w-4 text-navy-400" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold">{availableCount}</p>
+            <p className="text-xs text-navy-400">Ready for dispatch</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-navy-500">On a trip</CardTitle>
             <Clock3 className="h-4 w-4 text-navy-400" />
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold">{onlineCount}</p>
-            <p className="text-xs text-navy-400">Available for dispatch</p>
+            <p className="text-2xl font-bold">{busyCount}</p>
+            <p className="text-xs text-navy-400">Ambulances busy right now</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-navy-500">Pending verification</CardTitle>
-            <ShieldCheck className="h-4 w-4 text-navy-400" />
+            <CardTitle className="text-sm font-medium text-navy-500">Today&apos;s bookings</CardTitle>
+            <CalendarCheck className="h-4 w-4 text-navy-400" />
           </CardHeader>
           <CardContent>
-            <p className="text-2xl font-bold">{pendingCount}</p>
-            <p className="text-xs text-navy-400">Awaiting admin review</p>
+            <p className="text-2xl font-bold">{todayBookings}</p>
+            <p className="text-xs text-navy-400">Assigned to your fleet today</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-navy-500">Recent completed</CardTitle>
-            <ClipboardList className="h-4 w-4 text-navy-400" />
+            <CardTitle className="text-sm font-medium text-navy-500">Completed trips</CardTitle>
+            <CheckCircle2 className="h-4 w-4 text-navy-400" />
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-bold">{completedCount}</p>
-            <p className="text-xs text-navy-400">From latest 8 bookings</p>
+            <p className="text-xs text-navy-400">All time</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-navy-500">Est. earnings</CardTitle>
+            <BadgeIndianRupee className="h-4 w-4 text-navy-400" />
+          </CardHeader>
+          <CardContent>
+            <p className="text-2xl font-bold">{formatCurrency(estimatedEarnings)}</p>
+            <p className="text-xs text-navy-400">From completed trips</p>
           </CardContent>
         </Card>
       </div>
@@ -154,7 +225,7 @@ export default async function VendorDashboardPage() {
                   <Badge variant={statusVariant(booking.status)}>{titleCase(booking.status)}</Badge>
                   <span className="text-sm font-semibold">{formatCurrency(booking.estimated_fare)}</span>
                   <Button asChild variant="outline" size="sm">
-                    <Link href={`/track/${booking.tracking_token}`}>Track</Link>
+                    <Link href={`/vendor/trips/${booking.id}`}>Open trip</Link>
                   </Button>
                 </div>
               </div>

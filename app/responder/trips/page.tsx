@@ -1,11 +1,10 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, PageHeader, StatusBadge } from '@/components/shared/state';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { requireResponder } from '@/lib/auth';
+import { getCurrentDriverAmbulance, logAuthRedirect } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import { distanceLabel, formatCurrency, formatDateTime } from '@/lib/utils';
 
@@ -14,8 +13,19 @@ export const metadata = { title: 'Trips' };
 export const dynamic = 'force-dynamic';
 
 export default async function ResponderTripsPage() {
-  const context = await requireResponder();
-  if (!context.responder) notFound();
+  const driver = await getCurrentDriverAmbulance();
+  if (!driver) {
+    logAuthRedirect('driver_trips_missing', { path: '/responder/trips' });
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Trips" description="Trips assigned to your ambulance." />
+        <EmptyState
+          title="No ambulance assigned"
+          description="Ask your vendor to assign an ambulance to your driver account."
+        />
+      </div>
+    );
+  }
 
   const supabase = createClient();
   const { data: trips, error } = await supabase
@@ -23,19 +33,40 @@ export default async function ResponderTripsPage() {
     .select(
       'id, status, customer_name, pickup_address, destination_text, distance_km, estimated_fare, created_at'
     )
-    .eq('assigned_responder_id', context.responder.id)
+    .eq('assigned_ambulance_id', driver.ambulance.id)
     .order('created_at', { ascending: false });
 
-  if (error) notFound();
+  if (error) {
+    console.error('[responder/trips] failed to load trips', {
+      step: 'bookings.select',
+      userId: driver.context.user.id,
+      ambulanceId: driver.ambulance.id,
+      message: error.message,
+      code: error.code,
+      details: error.details,
+      hint: error.hint
+    });
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Trips" description="Trips assigned to your ambulance." />
+        <Card>
+          <CardHeader>
+            <CardTitle>Could not load trips</CardTitle>
+            <CardDescription>Please try again in a moment.</CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Trips" description="Your accepted trips and pickup history." />
+      <PageHeader title="Trips" description="Trips assigned to your ambulance." />
 
       {!trips?.length ? (
         <EmptyState
           title="No trips yet"
-          description="Accepted trips will appear here once you accept a dispatch request."
+          description="Trips will appear here once your ambulance is assigned to a booking."
         />
       ) : (
         <div className="space-y-3">

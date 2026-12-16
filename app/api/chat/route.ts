@@ -63,15 +63,15 @@ Ambulance categories and indicative pricing (INR):
 How booking works:
 1. Customer picks pickup location (GPS, address search or map pin) and destination hospital.
 2. Customer chooses an ambulance category; the fare is calculated on the server before payment.
-3. A small booking fee is paid securely via Razorpay to reserve the nearest verified responder; the remaining trip fare is settled after pickup.
-4. Once a responder accepts, the customer gets a private token-based tracking link showing live GPS dispatch and trip progress, shareable with family.
+3. A small booking fee is paid securely via Razorpay to reserve the nearest verified ambulance vendor; the remaining trip fare is settled after pickup.
+4. Once a vendor ambulance accepts, the customer gets a private token-based tracking link showing live GPS dispatch and trip progress, shareable with family.
 
 Other facts:
 - No account is needed to book; guests book with name and phone number.
 - Service is available 24/7. For life-threatening emergencies, advise calling ${SITE_CONFIG.supportPhone} or local emergency services immediately.
-- If no responder accepts, the booking is cancelled and the booking fee is refunded to the original payment method.
+- If no ambulance is found, the booking is cancelled and the booking fee is refunded to the original payment method.
 - Live tracking links never expose the customer's full address or phone number publicly.
-- Customers can change the destination hospital by informing the responder or support.
+- Customers can change the destination hospital by informing the driver or support.
 - The website has pages for booking (/book), tracking (/track), hospitals directory (/hospitals), ambulance types (/ambulances), how it works (/how-it-works), and contact (/contact).
 
 Rules:

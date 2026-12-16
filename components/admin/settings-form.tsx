@@ -166,7 +166,35 @@ export function SettingsForm({ settings, updatedAt }: { settings: AppSettings; u
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="responderStaleTimeoutSeconds">Responder stale timeout (seconds)</Label>
+              <Label htmlFor="vendorOfferCount">Vendors offered at once</Label>
+              <Input
+                id="vendorOfferCount"
+                type="number"
+                min={1}
+                max={30}
+                value={Number.isNaN(form.vendorOfferCount) ? '' : form.vendorOfferCount}
+                onChange={(event) => setNumber('vendorOfferCount', event.target.value)}
+              />
+              {fieldErrors.vendorOfferCount && (
+                <p className="text-xs text-emergency-700">{fieldErrors.vendorOfferCount}</p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="vendorOfferTimeoutSeconds">Vendor offer timeout (seconds)</Label>
+              <Input
+                id="vendorOfferTimeoutSeconds"
+                type="number"
+                min={15}
+                max={900}
+                value={Number.isNaN(form.vendorOfferTimeoutSeconds) ? '' : form.vendorOfferTimeoutSeconds}
+                onChange={(event) => setNumber('vendorOfferTimeoutSeconds', event.target.value)}
+              />
+              {fieldErrors.vendorOfferTimeoutSeconds && (
+                <p className="text-xs text-emergency-700">{fieldErrors.vendorOfferTimeoutSeconds}</p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="responderStaleTimeoutSeconds">Ambulance stale timeout (seconds)</Label>
               <Input
                 id="responderStaleTimeoutSeconds"
                 type="number"

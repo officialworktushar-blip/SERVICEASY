@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { z } from 'zod';
 import { ArrowLeft, Clock3, ExternalLink, MapPin, Navigation, Phone } from 'lucide-react';
-import { BookingOperations, type BookingRequestRow, type BookingResponderOption } from '@/components/admin/booking-operations';
+import { BookingOperations, type BookingRequestRow } from '@/components/admin/booking-operations';
 import { MapView, type MapMarker, type MapPolyline } from '@/src/components/map/map-view';
 import type { LatLng } from '@/src/lib/maps/types';
 import { StatusBadge } from '@/components/shared/state';
@@ -13,11 +13,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { createClient } from '@/lib/supabase/client';
-import type { BookingStatus, PaymentStatus, ResponderStatus } from '@/lib/supabase/types';
+import type { BookingStatus, PaymentStatus } from '@/lib/supabase/types';
 import { cn, formatCurrency, formatDateTime, titleCase } from '@/lib/utils';
 
 type LiveLocation = {
-  responder_id: string;
+  ambulance_id: string;
   lat: number;
   lng: number;
   heading: number | null;
@@ -41,7 +41,7 @@ export type BookingDetailData = {
     estimated_fare: number;
     booking_fee: number;
     status: BookingStatus;
-    assigned_responder_id: string | null;
+    assigned_ambulance_id: string | null;
     refund_flagged: boolean;
     cancellation_reason: string | null;
     search_started_at: string | null;
@@ -55,12 +55,14 @@ export type BookingDetailData = {
   };
   categoryName: string;
   hospitalName: string | null;
-  responder: {
+  ambulance: {
     id: string;
-    name: string | null;
-    phone: string | null;
-    vehicle_number: string;
-    status: ResponderStatus;
+    vehicleNumber: string;
+    model: string | null;
+    driverName: string | null;
+    driverPhone: string | null;
+    vendorName: string | null;
+    availability: string;
   } | null;
   location: LiveLocation | null;
   payment: {
@@ -72,12 +74,11 @@ export type BookingDetailData = {
   } | null;
   refund: { amount: number; status: string; created_at: string } | null;
   refunds: { id: string; amount: number; status: string; reason: string; created_at: string }[];
-  candidates: BookingResponderOption[];
   requests: BookingRequestRow[];
 };
 
 const locationSchema = z.object({
-  responder_id: z.string().uuid(),
+  ambulance_id: z.string().uuid(),
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   heading: z.number().nullable().optional(),
@@ -109,9 +110,10 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
   }, [data.location]);
 
   const bookingId = data.booking.id;
-  const responderId = data.responder?.id ?? null;
-  const responderName = data.responder?.name ?? null;
-  const responderVehicle = data.responder?.vehicle_number ?? null;
+  const ambulanceId = data.ambulance?.id ?? null;
+  const ambulanceLabel = data.ambulance
+    ? `${data.ambulance.vehicleNumber}${data.ambulance.model ? ` (${data.ambulance.model})` : ''}`
+    : null;
   const pickupLat = data.booking.pickup_lat;
   const pickupLng = data.booking.pickup_lng;
   const destinationLat = data.booking.destination_lat ?? null;
@@ -121,7 +123,7 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
   const hospitalName = data.hospitalName;
 
   useEffect(() => {
-    if (!responderId) return;
+    if (!ambulanceId) return;
 
     const supabase = createClient();
     const channel = supabase
@@ -131,14 +133,14 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
         {
           event: '*',
           schema: 'public',
-          table: 'responder_locations',
-          filter: `responder_id=eq.${responderId}`
+          table: 'ambulance_locations',
+          filter: `ambulance_id=eq.${ambulanceId}`
         },
         (payload) => {
           const parsed = locationSchema.safeParse(payload.new);
           if (!parsed.success) return;
           setLocation({
-            responder_id: parsed.data.responder_id,
+            ambulance_id: parsed.data.ambulance_id,
             lat: parsed.data.lat,
             lng: parsed.data.lng,
             heading: parsed.data.heading ?? null,
@@ -152,7 +154,7 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [bookingId, responderId]);
+  }, [ambulanceId, bookingId]);
 
   const pickup = useMemo<LatLng>(() => ({ lat: pickupLat, lng: pickupLng }), [pickupLat, pickupLng]);
   const destination = useMemo<LatLng | null>(
@@ -199,19 +201,19 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
       });
     }
 
-    if (ambulance && responderId) {
+    if (ambulance && ambulanceId) {
       values.push({
         id: 'ambulance',
         position: ambulance,
-        label: responderName || 'Responder',
-        detail: `${responderVehicle || 'Vehicle'} · ${stale ? 'Stale' : 'Live'}`,
+        label: ambulanceLabel || 'Ambulance',
+        detail: `${ambulanceLabel || 'Vehicle'} · ${stale ? 'Stale' : 'Live'}`,
         variant: stale ? 'offline' : 'busy',
         heading: locationHeading
       });
     }
 
     return values;
-  }, [ambulance, destination, hospitalName, locationHeading, pickup, pickupAddress, destinationText, responderId, responderName, responderVehicle, stale]);
+  }, [ambulance, ambulanceId, ambulanceLabel, destination, hospitalName, locationHeading, pickup, pickupAddress, destinationText, stale]);
 
   const polylines = useMemo<MapPolyline[]>(() => {
     const points: LatLng[] = [];
@@ -262,8 +264,6 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
       <BookingOperations
         bookingId={data.booking.id}
         status={data.booking.status}
-        categoryName={data.categoryName}
-        candidates={data.candidates}
         payment={
           data.payment?.razorpay_payment_id
             ? {
@@ -356,24 +356,38 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
 
         <Card>
           <CardHeader>
-            <CardTitle>Responder and payment</CardTitle>
+            <CardTitle>Ambulance and payment</CardTitle>
             <CardDescription>Assignment and money status.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <div className="flex items-start justify-between gap-4">
-              <span className="text-navy-400">Responder</span>
-              <span className="text-right font-semibold">{data.responder?.name || 'Not assigned'}</span>
+              <span className="text-navy-400">Vendor</span>
+              <span className="text-right font-semibold">
+                {data.ambulance?.vendorName || 'Not assigned'}
+              </span>
             </div>
             <div className="flex items-start justify-between gap-4">
-              <span className="text-navy-400">Vehicle</span>
-              <span className="font-semibold">{data.responder?.vehicle_number || '—'}</span>
+              <span className="text-navy-400">Ambulance</span>
+              <span className="font-semibold">{data.ambulance?.vehicleNumber || '—'}</span>
             </div>
-            {data.responder?.phone && (
+            {data.ambulance?.model && (
               <div className="flex items-start justify-between gap-4">
-                <span className="text-navy-400">Responder phone</span>
-                <a className="flex items-center gap-1 font-semibold" href={`tel:${data.responder.phone.replace(/[^\d+]/g, '')}`}>
+                <span className="text-navy-400">Model</span>
+                <span className="font-semibold">{data.ambulance.model}</span>
+              </div>
+            )}
+            {data.ambulance?.driverName && (
+              <div className="flex items-start justify-between gap-4">
+                <span className="text-navy-400">Driver</span>
+                <span className="font-semibold">{data.ambulance.driverName}</span>
+              </div>
+            )}
+            {data.ambulance?.driverPhone && (
+              <div className="flex items-start justify-between gap-4">
+                <span className="text-navy-400">Driver phone</span>
+                <a className="flex items-center gap-1 font-semibold" href={`tel:${data.ambulance.driverPhone.replace(/[^\d+]/g, '')}`}>
                   <Phone className="h-3.5 w-3.5" />
-                  {data.responder.phone}
+                  {data.ambulance.driverPhone}
                 </a>
               </div>
             )}
@@ -414,7 +428,7 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
       <Card>
         <CardHeader>
           <CardTitle>Dispatch attempts</CardTitle>
-          <CardDescription>Responders notified for this request and how they answered.</CardDescription>
+          <CardDescription>Vendors offered this booking and how they answered.</CardDescription>
         </CardHeader>
         <CardContent>
           {data.requests.length === 0 ? (
@@ -423,7 +437,8 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Responder</TableHead>
+                  <TableHead>Vendor</TableHead>
+                  <TableHead>Ambulance</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Distance</TableHead>
                   <TableHead>Sent</TableHead>
@@ -433,7 +448,8 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
               <TableBody>
                 {data.requests.map((request) => (
                   <TableRow key={request.id}>
-                    <TableCell className="font-semibold">{request.responderName || 'Unknown responder'}</TableCell>
+                    <TableCell className="font-semibold">{request.vendorName || 'Unknown vendor'}</TableCell>
+                    <TableCell className="text-xs text-navy-400">{request.ambulanceLabel || '—'}</TableCell>
                     <TableCell><Badge variant="secondary">{titleCase(request.status)}</Badge></TableCell>
                     <TableCell>{request.distanceKm} km</TableCell>
                     <TableCell className="text-xs text-navy-400">{formatDateTime(request.sentAt)}</TableCell>

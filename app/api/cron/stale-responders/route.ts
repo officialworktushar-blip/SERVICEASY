@@ -12,12 +12,17 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc('mark_stale_responders_offline', {});
+  const { data, error } = await admin.rpc('mark_stale_ambulances_offline', {});
 
   if (error) {
-    console.error('[cron] stale responder cleanup failed');
+    console.error('[cron] stale ambulance cleanup failed', {
+      message: error.message,
+      code: error.code,
+      details: error.details,
+      hint: error.hint
+    });
     return NextResponse.json(
-      { error: 'Could not mark stale responders offline.' },
+      { error: 'Could not mark stale ambulances offline.' },
       { status: 500, ...noStore }
     );
   }

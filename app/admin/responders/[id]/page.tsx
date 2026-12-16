@@ -63,10 +63,15 @@ export default async function AdminResponderDetailPage({ params }: { params: { i
     return <DatabaseErrorCard />;
   }
 
-  const { data: trips, error: tripsError } = await admin
+  const tripsBase = admin
     .from('bookings')
-    .select('id, status, created_at, pickup_address, distance_km, estimated_fare')
-    .eq('assigned_responder_id', id)
+    .select('id, status, created_at, pickup_address, distance_km, estimated_fare');
+
+  const tripsQuery = ambulance?.id
+    ? tripsBase.or(`assigned_responder_id.eq.${id},assigned_ambulance_id.eq.${ambulance.id}`)
+    : tripsBase.eq('assigned_responder_id', id);
+
+  const { data: trips, error: tripsError } = await tripsQuery
     .order('created_at', { ascending: false })
     .limit(50);
 
