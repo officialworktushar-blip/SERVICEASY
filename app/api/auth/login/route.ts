@@ -270,5 +270,5 @@ export async function POST(request: Request) {
   const redirectTo = resolveRedirectTarget(next, roleRedirect, expectedRole, userId);
   const message = expectedRole === 'vendor' && vendor ? vendorStatusMessage(vendor.approval_status) : null;
 
-  return NextResponse.json({ redirectTo, message });
+  return NextResponse.json({ ok: true, redirectTo, message });
 }

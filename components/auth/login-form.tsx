@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from 'react';
 import { z } from 'zod';
-import { useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -14,6 +13,7 @@ import { loginSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
 type Mode = 'admin' | 'responder' | 'vendor' | 'customer';
 
 const loginResponseSchema = z.object({
+  ok: z.boolean().optional(),
   error: z.string().optional(),
   fieldErrors: z.record(z.string()).optional(),
   redirectTo: z.string().optional(),
@@ -21,7 +21,6 @@ const loginResponseSchema = z.object({
 });
 
 export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
-  const router = useRouter();
   const { toast } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -81,8 +80,7 @@ export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
       if (data.message) {
         toast({ title: 'Signed in', description: data.message, variant: 'default' });
       }
-      router.refresh();
-      router.replace(data.redirectTo);
+      window.location.assign(data.redirectTo);
     } catch {
       setError('Unable to reach the server. Check your connection and try again.');
     } finally {

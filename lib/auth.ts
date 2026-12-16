@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { getSessionUser } from '@/lib/auth/session';
 import { responderHomePath } from '@/lib/responder-access';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -90,12 +91,8 @@ export function logAuthRedirect(reason: string, details: Record<string, unknown>
 
 export async function getCurrentUser(): Promise<AuthContext | null> {
   const supabase = createClient();
-  const {
-    data: { user },
-    error: userError
-  } = await supabase.auth.getUser();
+  const { user } = await getSessionUser(supabase);
 
-  if (userError) logAuthFailure('auth.getUser', null, userError);
   if (!user) return null;
 
   try {
@@ -269,7 +266,6 @@ export function friendlyAuthError(message: string): string {
 export async function requireAuthContext(): Promise<AuthContext> {
   const context = await getCurrentUser();
   if (!context) {
-    logAuthRedirect('missing_session', { expectedRole: 'any' });
     redirect('/login');
   }
   return context;
@@ -278,7 +274,6 @@ export async function requireAuthContext(): Promise<AuthContext> {
 export async function requireAdmin(): Promise<AuthContext> {
   const context = await getCurrentUser();
   if (!context) {
-    logAuthRedirect('missing_session_admin', { expectedRole: 'admin' });
     redirect('/admin/login');
   }
   if (context.profile.role !== 'admin') {
@@ -295,7 +290,6 @@ export async function requireAdmin(): Promise<AuthContext> {
 export async function requireResponder(): Promise<AuthContext> {
   const context = await getCurrentUser();
   if (!context) {
-    logAuthRedirect('missing_session_responder', { expectedRole: 'responder' });
     redirect('/responder/login');
   }
   if (context.profile.role !== 'responder') {
@@ -319,7 +313,6 @@ export async function requireResponder(): Promise<AuthContext> {
 export async function requireVendor(): Promise<VendorContext> {
   const context = await getCurrentUser();
   if (!context) {
-    logAuthRedirect('missing_session_vendor', { expectedRole: 'vendor' });
     redirect('/vendor/login');
   }
   if (context.profile.role !== 'vendor') {

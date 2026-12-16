@@ -1,8 +1,16 @@
-const CACHE_NAME = 'serviceasy-static-v2';
+const CACHE_NAME = 'serviceasy-static-v3';
 const PRECACHE = ['/offline.html', '/logo.webp', '/manifest.webmanifest'];
 const STATIC_PREFIXES = ['/_next/static/'];
 const STATIC_FILES = new Set(['/logo.webp', '/manifest.webmanifest']);
-const NO_CACHE_PREFIXES = ['/api/', '/admin', '/responder', '/_next/data/'];
+const NO_CACHE_PREFIXES = [
+  '/api/',
+  '/admin',
+  '/vendor',
+  '/responder',
+  '/track',
+  '/login',
+  '/_next/data/'
+];
 
 function isStaticAsset(pathname) {
   return STATIC_PREFIXES.some((prefix) => pathname.startsWith(prefix)) || STATIC_FILES.has(pathname);

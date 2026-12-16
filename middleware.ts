@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { getSessionUser } from '@/lib/auth/session';
 import {
   isResponderPublicPath,
   responderHomePath,
@@ -50,12 +51,13 @@ async function loadRoleData(userId: string): Promise<RoleData> {
 
 function errorDetails(error: unknown) {
   if (error && typeof error === 'object') {
-    const value = error as { message?: unknown; code?: unknown; details?: unknown };
-    return {
-      message: typeof value.message === 'string' ? value.message : String(error),
-      code: value.code ?? null,
-      details: value.details ?? null
-    };
+    const message =
+      'message' in error && typeof error.message === 'string'
+        ? error.message
+        : String(error);
+    const code = 'code' in error ? error.code : null;
+    const details = 'details' in error ? error.details : null;
+    return { message, code, details };
   }
   return { message: String(error), code: null, details: null };
 }
@@ -64,10 +66,9 @@ function logAuthRedirect(reason: string, details: Record<string, unknown> = {}) 
   console.error('[middleware] auth redirect', { reason, ...details });
 }
 
-export async function middleware(request: NextRequest) {
+async function handleRequest(request: NextRequest, response: NextResponse) {
   const pathname = request.nextUrl.pathname;
   const pendingCookies: { name: string; value: string; options: CookieOptions }[] = [];
-  const response = NextResponse.next({ request });
 
   const supabase = createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
     cookies: {
@@ -84,14 +85,7 @@ export async function middleware(request: NextRequest) {
     }
   });
 
-  const {
-    data: { user },
-    error: userError
-  } = await supabase.auth.getUser();
-
-  if (userError) {
-    logAuthRedirect('session_lookup_failed', { pathname, ...errorDetails(userError) });
-  }
+  const { user } = await getSessionUser(supabase);
 
   const withCookies = (nextResponse: NextResponse) => {
     pendingCookies.forEach(({ name, value, options }) => {
@@ -159,7 +153,6 @@ export async function middleware(request: NextRequest) {
     }
 
     if (!user) {
-      logAuthRedirect('vendor_missing_session', { pathname });
       return redirectTo(vendorPaths.login, pathname + request.nextUrl.search);
     }
 
@@ -211,7 +204,6 @@ export async function middleware(request: NextRequest) {
     }
 
     if (!user) {
-      logAuthRedirect('admin_missing_session', { pathname });
       return redirectTo('/admin/login', pathname + request.nextUrl.search);
     }
 
@@ -251,7 +243,6 @@ export async function middleware(request: NextRequest) {
   }
 
   if (!user) {
-    logAuthRedirect('responder_missing_session', { pathname });
     return redirectTo(responderPaths.login, pathname + request.nextUrl.search);
   }
 
@@ -273,11 +264,22 @@ export async function middleware(request: NextRequest) {
   return withCookies(response);
 }
 
+export async function middleware(request: NextRequest) {
+  const response = NextResponse.next({ request });
+  try {
+    return await handleRequest(request, response);
+  } catch (error) {
+    console.error('[middleware] unexpected failure', {
+      pathname: request.nextUrl.pathname,
+      method: request.method,
+      message: error instanceof Error ? error.message : String(error)
+    });
+    return response;
+  }
+}
+
 export const config = {
   matcher: [
-    '/admin/:path*',
-    '/responder/:path*',
-    '/vendor/:path*',
-    '/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)'
+    '/((?!_next/static|_next/image|favicon.ico|sw.js|offline.html|manifest.webmanifest|robots.txt|sitemap.xml|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|woff|woff2)$).*)'
   ]
 };
