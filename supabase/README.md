@@ -135,6 +135,13 @@ set approval_status = 'approved', updated_at = now()
 where id = 'RESPONDER_UUID';
 ```
 
+## Vendor onboarding (admin)
+
+- Vendors self-register at `/vendor/register` (`approval_status = 'pending'`, empty `documents` jsonb) or are created directly by an admin at `/admin/vendors/new` (`approval_status = 'approved'`, `approved_by` set to the admin profile).
+- Admin approval lives in `/admin/vendors`: `approveVendorAction` requires the `identity_proof` document to be uploaded (parsed only through `parseVendorDocuments` in `lib/vendor-documents.ts`) and never rewrites the `documents` column. Reject/suspend/reactivate set `rejection_reason`, `rejected_at`, `approved_at` and `approved_by` via the service-role client after `requireAdmin()`.
+- Each ambulance carries `verification_status` (`pending`/`approved`/`rejected`/`suspended`) plus RC/permit entries inside `ambulances.documents`. Admin verification is service-role only (column privileges in 025) through `verifyAmbulanceAction`; documents are viewed through signed URLs from the private `responder-documents` bucket.
+- Manual booking assignment (`POST /api/admin/bookings/[id]/assign`) calls `accept_booking_by_vendor` for fresh `searching` bookings and performs a checked update for reassigns; both paths are audit logged.
+
 ## Public RPCs
 
 - `create_booking(...)` — creates a booking in `pending_payment` and returns an unguessable `tracking_token`.
@@ -173,8 +180,8 @@ Note: `ambulances.verification_status` and `ambulances.rejection_reason` cannot 
 
 These functions are executed by audited admin API routes with the service role. Direct `authenticated` calls are revoked.
 
-- `admin_assign_responder(booking_id, responder_id)` — overrides a searching booking with an available approved responder of the same category.
-- `admin_reassign_responder(booking_id, responder_id)` — replaces an active responder with another available approved responder of the same category.
+- `admin_assign_responder(booking_id, responder_id)` — legacy responder-model override; the admin panel now assigns vendor ambulances through `accept_booking_by_vendor`.
+- `admin_reassign_responder(booking_id, responder_id)` — legacy responder-model override; reassigns now swap `assigned_vendor_id`/`assigned_ambulance_id` via a checked update in `/api/admin/bookings/[id]/assign`.
 - `admin_cancel_booking(booking_id, reason)` — releases the responder, cancels pending requests and flags paid bookings for refund.
 - `admin_claim_refund(payment_id, amount, reason, idempotency_key)` — atomically rechecks the remaining balance and reserves a pending refund for Razorpay.
 

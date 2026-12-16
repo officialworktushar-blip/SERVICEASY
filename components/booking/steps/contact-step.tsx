@@ -50,7 +50,7 @@ export function ContactStep({
         <CardTitle className="flex items-center gap-2">
           <UserRound className="h-5 w-5 text-emergency" /> Patient and contact details
         </CardTitle>
-        <CardDescription>We share these only with the assigned responder.</CardDescription>
+        <CardDescription>We share these only with the assigned ambulance crew.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">

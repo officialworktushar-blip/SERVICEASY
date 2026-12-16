@@ -21,6 +21,7 @@ import {
 import {
   Activity,
   AlertTriangle,
+  BadgeCheck,
   Ban,
   BellRing,
   CheckCircle2,
@@ -50,8 +51,11 @@ export type AdminDashboardData = {
     completed: number;
     cancelled: number;
     noAmbulance: number;
-    onlineResponders: number;
-    busyResponders: number;
+    pendingVendors: number;
+    approvedVendors: number;
+    pendingAmbulances: number;
+    verifiedAmbulances: number;
+    onlineAmbulances: number;
   };
   bookingsByDay: { date: string; bookings: number }[];
   bookingsByCategory: { name: string; bookings: number }[];
@@ -67,7 +71,7 @@ export type AdminDashboardData = {
   }[];
   alerts: {
     id: string;
-    kind: 'stale_responder' | 'long_search' | 'new_booking';
+    kind: 'long_search' | 'new_booking' | 'pending_vendor' | 'pending_ambulance';
     title: string;
     detail: string;
     href: string;
@@ -269,7 +273,11 @@ export function AdminDashboard({ data, serverNow }: { data: AdminDashboardData; 
     { label: 'Active trips', value: String(today.activeTrips), icon: Radio, tone: 'text-emergency' },
     { label: 'Cancelled today', value: String(today.cancelled), icon: Ban, tone: 'text-navy' },
     { label: 'No ambulance found', value: String(today.noAmbulance), icon: AlertTriangle, tone: 'text-emergency' },
-    { label: 'Responders online', value: `${today.onlineResponders} / ${today.busyResponders} busy`, icon: Users, tone: 'text-amber-600' },
+    { label: 'Vendors pending', value: String(today.pendingVendors), icon: Users, tone: 'text-amber-600' },
+    { label: 'Vendors approved', value: String(today.approvedVendors), icon: CheckCircle2, tone: 'text-emerald-600' },
+    { label: 'Ambulances pending', value: String(today.pendingAmbulances), icon: Clock3, tone: 'text-amber-600' },
+    { label: 'Ambulances verified', value: String(today.verifiedAmbulances), icon: BadgeCheck, tone: 'text-blue-600' },
+    { label: 'Ambulances online', value: String(today.onlineAmbulances), icon: Radio, tone: 'text-emerald-600' },
     { label: 'Refunds today', value: formatCurrency(today.refunded), icon: CreditCard, tone: 'text-navy' }
   ];
 
@@ -324,7 +332,7 @@ export function AdminDashboard({ data, serverNow }: { data: AdminDashboardData; 
       <Card>
         <CardHeader>
           <CardTitle>Operational alerts</CardTitle>
-          <CardDescription>Stale responders, long searches and newly received bookings.</CardDescription>
+          <CardDescription>Pending approvals, long searches and newly received bookings.</CardDescription>
         </CardHeader>
         <CardContent>
           {alerts.length === 0 ? (
@@ -340,12 +348,12 @@ export function AdminDashboard({ data, serverNow }: { data: AdminDashboardData; 
                   href={alert.href}
                   className="flex gap-3 rounded-lg border border-navy-100 p-4 transition hover:bg-surface"
                 >
-                  {alert.kind === 'stale_responder' ? (
-                    <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
-                  ) : alert.kind === 'new_booking' ? (
+                  {alert.kind === 'new_booking' ? (
                     <BellRing className="h-5 w-5 shrink-0 text-emergency" />
-                  ) : (
+                  ) : alert.kind === 'long_search' ? (
                     <Clock3 className="h-5 w-5 shrink-0 text-blue-600" />
+                  ) : (
+                    <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
                   )}
                   <div className="min-w-0">
                     <p className="text-sm font-semibold">{alert.title}</p>
@@ -477,7 +485,9 @@ export function AdminDashboard({ data, serverNow }: { data: AdminDashboardData; 
           <Badge variant="success">{today.completed} completed</Badge>
           <Badge variant="secondary">{today.cancelled} cancelled</Badge>
           <Badge variant="emergency">{titleCase('no_ambulance_found')}: {today.noAmbulance}</Badge>
-          <Badge variant="warning">{today.busyResponders} responders busy</Badge>
+          <Badge variant="warning">{today.pendingVendors} vendors pending approval</Badge>
+          <Badge variant="warning">{today.pendingAmbulances} ambulances pending verification</Badge>
+          <Badge variant="success">{today.onlineAmbulances} ambulances online</Badge>
         </CardContent>
       </Card>
     </div>

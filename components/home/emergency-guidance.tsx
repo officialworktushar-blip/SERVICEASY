@@ -5,7 +5,7 @@ const tips = [
   'Keep the patient calm, still, and comfortable while waiting for the ambulance.',
   'Do not give food, drink, or medication unless a medical professional advises it.',
   'Keep essential documents, ID, and any current medications ready if possible.',
-  'Clear a path for responders and have someone guide them to the patient.'
+  'Clear a path for the ambulance crew and have someone guide them to the patient.'
 ];
 
 export function EmergencyGuidance() {

@@ -11,20 +11,20 @@ const sections: LegalSection[] = [
     heading: 'Information we collect',
     paragraphs: [
       'When you create a booking we collect the name and phone number you provide, the pickup and destination coordinates and addresses, the ambulance category you choose, and the booking status. A private tracking token is generated for that booking.',
-      'If you register as a responder or administrator, we also collect the details required to review your application, such as vehicle information, licence details and identity documents. Payment transactions are handled by Razorpay; we store the order, payment and refund identifiers and the amount, not full card numbers.'
+      'If you register as a vendor, driver or administrator, we also collect the details required to review your application, such as business information, vehicle details, licence details and identity documents. Payment transactions are handled by Razorpay; we store the order, payment and refund identifiers and the amount, not full card numbers.'
     ]
   },
   {
     heading: 'Why we use it',
     paragraphs: [
-      'We use booking details to dispatch a responder, share the pickup point with the assigned crew, calculate the fare, send confirmations by email or phone, and keep an audit trail of administrative actions.',
+      'We use booking details to dispatch an ambulance, share the pickup point with the assigned vendor and crew, calculate the fare, send confirmations by email or phone, and keep an audit trail of administrative actions.',
       'Live location is used only while a trip is active. It is broadcast on a token-scoped channel so that family members with the tracking link can see progress without receiving your full contact details.'
     ]
   },
   {
     heading: 'Sharing',
     paragraphs: [
-      'Booking details are shared with the assigned responder and, where needed, the destination hospital. We do not sell personal information. Service providers such as Supabase, Razorpay and map/geocoding providers process data only to deliver their part of the service.',
+      'Booking details are shared with the assigned vendor, its crew and, where needed, the destination hospital. We do not sell personal information. Service providers such as Supabase, Razorpay and map/geocoding providers process data only to deliver their part of the service.',
       'Anyone who holds a booking tracking token can view that booking status and live location. Treat the link as sensitive and share it only with people you trust.'
     ]
   },

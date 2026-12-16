@@ -9,9 +9,9 @@ import {
 } from 'lucide-react';
 
 const features: { title: string; detail: string; icon: LucideIcon }[] = [
-  { title: 'Rapid dispatch', detail: 'We locate and notify the nearest available responder fast.', icon: Timer },
+  { title: 'Rapid dispatch', detail: 'We locate and notify the nearest available verified vendor fast.', icon: Timer },
   { title: 'GPS-tracked fleet', detail: 'Live location sharing from pickup to hospital handover.', icon: MapPinned },
-  { title: 'Trained paramedics', detail: 'Verified responders trained for emergency care.', icon: Stethoscope },
+  { title: 'Trained paramedics', detail: 'Verified crews trained for emergency care.', icon: Stethoscope },
   { title: 'Equipped ambulances', detail: 'Vehicles matched to the care level you need.', icon: ShieldCheck },
   { title: 'Transparent pricing', detail: 'See estimated fare and booking fee before you pay.', icon: BadgeIndianRupee },
   { title: '24/7 support', detail: 'Real people on call whenever you need help.', icon: Headset }

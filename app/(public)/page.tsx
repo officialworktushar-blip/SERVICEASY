@@ -8,6 +8,7 @@ import {
   HospitalsPreview,
   HowItWorks,
   LiveMapPreview,
+  PartnerCta,
   QuickStats,
   ServiceAreas,
   Testimonials,
@@ -24,11 +25,11 @@ export const revalidate = 300;
 export const metadata: Metadata = {
   title: '24/7 Ambulance Booking & Live Tracking',
   description:
-    'Book an ambulance in minutes with SERVICEASY. 24/7 dispatch, live GPS tracking, verified drivers, transparent pricing, and fast hospital transfers across Mumbai and nearby areas.',
+    'Book an ambulance in minutes with SERVICEASY. 24/7 dispatch, live GPS tracking, verified ambulance partners, transparent pricing, and fast hospital transfers across Mumbai and nearby areas.',
   openGraph: {
     title: 'SERVICEASY – 24/7 Ambulance Booking & Live Tracking',
     description:
-      'Fast, reliable ambulance support with live GPS tracking, verified responders, and transparent pricing.',
+      'Fast, reliable ambulance support with live GPS tracking, verified ambulance partners, and transparent pricing.',
     url: '/',
     siteName: 'SERVICEASY',
     type: 'website',
@@ -37,7 +38,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'SERVICEASY – 24/7 Ambulance Booking & Live Tracking',
-    description: 'Book an ambulance in minutes with live GPS tracking and verified responders.',
+    description: 'Book an ambulance in minutes with live GPS tracking and verified ambulance partners.',
     images: ['/logo.webp']
   }
 };
@@ -113,6 +114,7 @@ export default async function HomePage() {
       <Testimonials />
       <Faq />
       <ServiceAreas />
+      <PartnerCta />
       <FinalCta />
       <span className="sr-only">Support phone: {supportPhone}</span>
     </>

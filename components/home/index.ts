@@ -9,4 +9,5 @@ export { EmergencyGuidance } from './emergency-guidance';
 export { Testimonials } from './testimonials';
 export { Faq } from './faq';
 export { ServiceAreas } from './service-areas';
+export { PartnerCta } from './partner-cta';
 export { FinalCta } from './final-cta';

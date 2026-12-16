@@ -3,7 +3,7 @@ import { Clock3, MapPinned, ReceiptIndianRupee, ShieldCheck, type LucideIcon } f
 const stats: { label: string; detail: string; icon: LucideIcon }[] = [
   { label: '24/7 Service', detail: 'Always available, day and night', icon: Clock3 },
   { label: 'Live GPS Tracking', detail: 'Track your ambulance in real time', icon: MapPinned },
-  { label: 'Verified Drivers', detail: 'Trained and approved responders', icon: ShieldCheck },
+  { label: 'Verified Partners', detail: 'Approved ambulance vendors and crews', icon: ShieldCheck },
   { label: 'Transparent Pricing', detail: 'Fare shown before you pay', icon: ReceiptIndianRupee }
 ];
 

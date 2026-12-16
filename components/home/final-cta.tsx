@@ -9,7 +9,7 @@ export function FinalCta() {
       <div className="container text-center">
         <h2 className="text-3xl font-bold sm:text-4xl">Need an ambulance right now?</h2>
         <p className="mx-auto mt-4 max-w-2xl text-sm text-navy-100 sm:text-base">
-          Book online in minutes or call our 24/7 support team. We are ready to dispatch the nearest verified responder.
+          Book online in minutes or call our 24/7 support team. We are ready to dispatch the nearest verified ambulance.
         </p>
         <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Button asChild variant="emergency" size="lg">

@@ -139,6 +139,7 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ResponderStatus>('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [vendorFilter, setVendorFilter] = useState('all');
   const [showHospitals, setShowHospitals] = useState(false);
   const [now, setNow] = useState(serverNow);
   const mountedRef = useRef(true);
@@ -238,12 +239,16 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
       const status = row.stale ? 'offline' : row.status;
       if (statusFilter !== 'all' && status !== statusFilter) return false;
       if (categoryFilter !== 'all' && row.ambulance.category_id !== categoryFilter) return false;
+      if (vendorFilter === 'none' && row.ambulance.vendor_id) return false;
+      if (vendorFilter !== 'all' && vendorFilter !== 'none' && row.ambulance.vendor_id !== vendorFilter) {
+        return false;
+      }
       if (!needle) return true;
       return [row.vendorName, row.ambulance.vehicle_number, row.ambulance.driver_name, row.categoryName]
         .filter(Boolean)
         .some((value) => value?.toLowerCase().includes(needle));
     });
-  }, [categoryFilter, query, rows, statusFilter]);
+  }, [categoryFilter, query, rows, statusFilter, vendorFilter]);
 
   const clusters = useMemo(() => makeClusters(filteredRows), [filteredRows]);
   const useClusters = filteredRows.length > 24;
@@ -391,6 +396,20 @@ export function AdminLiveMap({ data, serverNow }: { data: LiveMapData; serverNow
                   <option value="available">Available</option>
                   <option value="busy">On a trip</option>
                   <option value="offline">Offline / stale</option>
+                </select>
+                <select
+                  value={vendorFilter}
+                  onChange={(event) => setVendorFilter(event.target.value)}
+                  className="h-10 rounded-md border border-navy-200 bg-white px-3 text-sm"
+                  aria-label="Filter by vendor"
+                >
+                  <option value="all">All vendors</option>
+                  <option value="none">No vendor</option>
+                  {data.vendors.map((vendor) => (
+                    <option key={vendor.id} value={vendor.id}>
+                      {vendor.business_name || 'Vendor'}
+                    </option>
+                  ))}
                 </select>
                 <select
                   value={categoryFilter}

@@ -2,7 +2,6 @@ import { AdminDashboard, type AdminDashboardData } from '@/components/admin/admi
 import { requireAdmin } from '@/lib/auth';
 import { getAppSettings } from '@/lib/settings';
 import { createClient } from '@/lib/supabase/server';
-import { titleCase } from '@/lib/utils';
 
 export const metadata = { title: 'Dashboard' };
 export const dynamic = 'force-dynamic';
@@ -30,7 +29,9 @@ export default async function AdminDashboardPage() {
     categoriesResult,
     paymentsResult,
     refundsResult,
-    respondersResult
+    vendorsResult,
+    ambulancesResult,
+    locationsResult
   ] = await Promise.all([
     supabase
       .from('bookings')
@@ -49,22 +50,22 @@ export default async function AdminDashboardPage() {
       .select('amount, status, created_at')
       .gte('created_at', todayStart.toISOString()),
     supabase
-      .from('responders')
-      .select('id, profile_id, status, vehicle_number, category_id, last_seen_at, updated_at')
-      .in('status', ['available', 'busy'])
+      .from('vendors')
+      .select('id, business_name, approval_status, created_at'),
+    supabase
+      .from('ambulances')
+      .select('id, vehicle_number, vendor_id, verification_status, availability, is_active, created_at, updated_at'),
+    supabase.from('ambulance_locations').select('ambulance_id, updated_at')
   ]);
 
   const bookings = bookingsResult.data ?? [];
   const categories = categoriesResult.data ?? [];
   const payments = paymentsResult.data ?? [];
   const refunds = refundsResult.data ?? [];
-  const responders = respondersResult.data ?? [];
+  const vendors = vendorsResult.data ?? [];
+  const ambulances = ambulancesResult.data ?? [];
+  const locations = locationsResult.data ?? [];
   const categoryMap = new Map(categories.map((row) => [row.id, row.name]));
-  const profileIds = [...new Set(responders.map((row) => row.profile_id))];
-  const { data: profiles } = profileIds.length
-    ? await supabase.from('profiles').select('id, full_name, phone').in('id', profileIds)
-    : { data: [] };
-  const profileMap = new Map((profiles ?? []).map((row) => [row.id, row]));
 
   const todayBookings = bookings.filter((row) => Date.parse(row.created_at) >= todayStart.getTime());
   const paidBookingIds = new Set(
@@ -102,19 +103,40 @@ export default async function AdminDashboardPage() {
     bucket.bookings += 1;
   }
 
-  const staleResponders: AdminDashboardData['alerts'] = responders
-    .filter((row) => !row.last_seen_at || Date.parse(row.last_seen_at) < Date.parse(staleBefore))
-    .map((row) => {
-      const profile = profileMap.get(row.profile_id);
-      return {
-        id: `stale-${row.id}`,
-        kind: 'stale_responder',
-        title: 'Responder location is stale',
-        detail: `${profile?.full_name || 'Unnamed responder'} · ${row.vehicle_number} · ${titleCase(row.status)}`,
-        href: '/admin/responders',
-        createdAt: row.last_seen_at || row.updated_at
-      };
-    });
+  const activeAmbulanceIds = new Set(
+    ambulances.filter((row) => row.is_active).map((row) => row.id)
+  );
+  const onlineAmbulanceIds = new Set(
+    locations
+      .filter(
+        (row) =>
+          activeAmbulanceIds.has(row.ambulance_id) &&
+          Date.parse(row.updated_at) >= Date.parse(staleBefore)
+      )
+      .map((row) => row.ambulance_id)
+  );
+
+  const pendingVendors: AdminDashboardData['alerts'] = vendors
+    .filter((row) => row.approval_status === 'pending')
+    .map((row) => ({
+      id: `vendor-${row.id}`,
+      kind: 'pending_vendor',
+      title: 'Vendor awaiting approval',
+      detail: row.business_name || 'Unnamed vendor',
+      href: `/admin/vendors/${row.id}`,
+      createdAt: row.created_at
+    }));
+
+  const pendingAmbulances: AdminDashboardData['alerts'] = ambulances
+    .filter((row) => row.verification_status === 'pending')
+    .map((row) => ({
+      id: `ambulance-${row.id}`,
+      kind: 'pending_ambulance',
+      title: 'Ambulance awaiting verification',
+      detail: row.vehicle_number,
+      href: '/admin/ambulances',
+      createdAt: row.created_at
+    }));
 
   const longSearches: AdminDashboardData['alerts'] = bookings.flatMap((row) => {
     if (
@@ -149,10 +171,13 @@ export default async function AdminDashboardPage() {
       completed: todayBookings.filter((row) => row.status === 'completed').length,
       cancelled: todayBookings.filter((row) => row.status === 'cancelled').length,
       noAmbulance: todayBookings.filter((row) => row.status === 'no_ambulance_found').length,
-      onlineResponders: responders.filter(
-        (row) => row.last_seen_at && Date.parse(row.last_seen_at) >= Date.parse(staleBefore)
+      pendingVendors: vendors.filter((row) => row.approval_status === 'pending').length,
+      approvedVendors: vendors.filter((row) => row.approval_status === 'approved').length,
+      pendingAmbulances: ambulances.filter((row) => row.verification_status === 'pending').length,
+      verifiedAmbulances: ambulances.filter(
+        (row) => row.is_active && row.verification_status === 'approved'
       ).length,
-      busyResponders: responders.filter((row) => row.status === 'busy').length
+      onlineAmbulances: onlineAmbulanceIds.size
     },
     bookingsByDay: days.map((date) => ({ date, bookings: dayCounts.get(date) ?? 0 })),
     bookingsByCategory: [...categoryCounts.entries()]
@@ -171,7 +196,7 @@ export default async function AdminDashboardPage() {
       estimate: row.estimated_fare,
       createdAt: row.created_at
     })),
-    alerts: [...staleResponders, ...longSearches].sort(
+    alerts: [...pendingVendors, ...pendingAmbulances, ...longSearches].sort(
       (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
     ),
     generatedAt: Date.now()

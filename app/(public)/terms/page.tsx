@@ -10,7 +10,7 @@ const sections: LegalSection[] = [
   {
     heading: 'Using the service',
     paragraphs: [
-      'SERVICEASY provides a technology platform to request patient transport, calculate a fare, take a booking fee and connect a booking with an available verified responder. We are a facilitator and do not directly employ every responder on the platform.',
+      'SERVICEASY provides a technology platform to request patient transport, calculate a fare, take a booking fee and connect a booking with an available verified ambulance partner. We are a facilitator and do not directly employ every vendor or crew on the platform.',
       'You confirm that the information you submit is accurate, that you are authorised to book for the patient, and that you will use the service lawfully. The tracking token is a credential; do not publish or share it with people who do not need the booking status.'
     ]
   },
@@ -25,14 +25,14 @@ const sections: LegalSection[] = [
     heading: 'Cancellations and availability',
     paragraphs: [
       'A booking may be cancelled from the tracking page while it is still in a cancellable state. Refund eligibility depends on the stage of dispatch and the refund policy published on this site.',
-      'If no responder accepts the request, the booking is closed and the booking fee is refunded to the original payment method. Delays caused by traffic, weather, road closures or wrong pickup information are outside our reasonable control.'
+      'If no ambulance partner accepts the request, the booking is closed and the booking fee is refunded to the original payment method. Delays caused by traffic, weather, road closures or wrong pickup information are outside our reasonable control.'
     ]
   },
   {
     heading: 'Responsibilities',
     paragraphs: [
-      "Provide an accurate pickup pin, a reachable phone number and the patient's basic condition so the right crew and vehicle are sent. Keep the patient and luggage ready when the responder arrives.",
-      'Responders are responsible for the safe operation of their vehicle and for care within their qualification. Customers must not ask a responder to break traffic laws or exceed the agreed scope of service.'
+      "Provide an accurate pickup pin, a reachable phone number and the patient's basic condition so the right crew and vehicle are sent. Keep the patient and luggage ready when the crew arrives.",
+      'Vendors and their crews are responsible for the safe operation of their vehicles and for care within their qualification. Customers must not ask a crew to break traffic laws or exceed the agreed scope of service.'
     ]
   },
   {

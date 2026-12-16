@@ -18,6 +18,7 @@ export type AdminBookingRow = {
   customerPhone: string;
   pickupAddress: string;
   categoryName: string;
+  vendorName: string | null;
   status: string;
   estimate: number;
   createdAt: string;
@@ -142,6 +143,7 @@ export function BookingsManager({
                 <TableRow>
                   <TableHead>Customer</TableHead>
                   <TableHead>Category</TableHead>
+                  <TableHead>Vendor</TableHead>
                   <TableHead>Pickup</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Estimate</TableHead>
@@ -159,6 +161,7 @@ export function BookingsManager({
                       <p className="font-mono text-xs text-navy-400">{booking.trackingToken.slice(0, 8)}</p>
                     </TableCell>
                     <TableCell>{booking.categoryName}</TableCell>
+                    <TableCell className="text-sm">{booking.vendorName || '—'}</TableCell>
                     <TableCell className="max-w-xs truncate">{booking.pickupAddress}</TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1">

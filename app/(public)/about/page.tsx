@@ -16,7 +16,7 @@ const values: { icon: LucideIcon; title: string; description: string }[] = [
     icon: Clock3,
     title: 'Speed with care',
     description:
-      'Requests reach nearby verified responders immediately. We never trade a faster click for a safer handover.'
+      'Requests reach nearby verified ambulance partners immediately. We never trade a faster click for a safer handover.'
   },
   {
     icon: ShieldCheck,
@@ -26,9 +26,9 @@ const values: { icon: LucideIcon; title: string; description: string }[] = [
   },
   {
     icon: Users,
-    title: 'Verified responders',
+    title: 'Verified partners',
     description:
-      'Every ambulance and responder is reviewed by our operations team before they accept a booking from the public.'
+      'Every vendor, ambulance and crew is reviewed by our operations team before they accept a booking from the public.'
   },
   {
     icon: HeartHandshake,
@@ -59,7 +59,7 @@ export default function AboutPage() {
           <p className="mt-5 text-base text-navy-100 sm:text-lg">
             SERVICEASY started with a simple problem: finding the right ambulance at the right time is confusing,
             slow and often opaque. We built a booking flow that shows the fare upfront, dispatches the nearest
-            available verified responder, and keeps the family informed until the patient reaches care.
+            available verified ambulance partner, and keeps the family informed until the patient reaches care.
           </p>
         </div>
       </section>

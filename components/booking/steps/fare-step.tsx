@@ -28,7 +28,7 @@ export function FareStep({
         <CardTitle className="flex items-center gap-2">
           <CircleDollarSign className="h-5 w-5 text-emergency" /> Fare summary
         </CardTitle>
-        <CardDescription>Final distance is checked again when the responder arrives.</CardDescription>
+        <CardDescription>Final distance is checked again when the crew arrives.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {loading && (

@@ -23,7 +23,7 @@ export function PickupStep({
           <MapPin className="h-5 w-5 text-emergency" /> Where should the ambulance pick you up?
         </CardTitle>
         <CardDescription>
-          Use GPS, search an address, or drag the pin. We reverse-geocode the pin so the driver sees the exact place.
+          Use GPS, search an address, or drag the pin. We reverse-geocode the pin so the crew sees the exact place.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

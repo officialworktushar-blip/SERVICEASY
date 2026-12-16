@@ -46,6 +46,50 @@ export default async function AdminBookingDetailPage({ params }: { params: { id:
   ]);
 
   const requestRows = requests ?? [];
+
+  // Ambulances an admin can manually assign: verified, active, available,
+  // matching the booking category, and owned by an approved vendor.
+  const assignableStatuses = new Set(['searching', 'accepted', 'on_the_way', 'arrived']);
+  const canAssign =
+    assignableStatuses.has(booking.status) &&
+    !(booking.status === 'searching' && booking.assigned_vendor_id !== null);
+
+  const { data: candidateRows } = canAssign
+    ? await supabase
+        .from('ambulances')
+        .select('id, vehicle_number, vendor_id')
+        .eq('category_id', booking.category_id)
+        .eq('verification_status', 'approved')
+        .eq('is_active', true)
+        .eq('availability', 'available')
+        .not('vendor_id', 'is', null)
+        .order('vehicle_number', { ascending: true })
+    : { data: [] };
+
+  const candidateVendorIds = [
+    ...new Set(
+      (candidateRows ?? [])
+        .map((row) => row.vendor_id)
+        .filter((id): id is string => id !== null)
+    )
+  ];
+  const { data: candidateVendors } = candidateVendorIds.length
+    ? await supabase
+        .from('vendors')
+        .select('id, business_name')
+        .in('id', candidateVendorIds)
+        .eq('approval_status', 'approved')
+    : { data: [] };
+  const assignable = canAssign
+    ? (candidateVendors ?? []).map((vendor) => ({
+        vendorId: vendor.id,
+        vendorName: vendor.business_name || 'Vendor',
+        ambulances: (candidateRows ?? [])
+          .filter((row) => row.vendor_id === vendor.id)
+          .map((row) => ({ id: row.id, vehicleNumber: row.vehicle_number }))
+      }))
+    : [];
+
   const vendorIds = [
     ...new Set(requestRows.map((row) => row.vendor_id).filter((id): id is string => Boolean(id)))
   ];
@@ -72,6 +116,20 @@ export default async function AdminBookingDetailPage({ params }: { params: { id:
   ]);
 
   const vendorMap = new Map((vendors ?? []).map((row) => [row.id, row.business_name]));
+  let bookingVendorName = booking.assigned_vendor_id
+    ? vendorMap.get(booking.assigned_vendor_id) ?? null
+    : null;
+  if (booking.assigned_vendor_id && !bookingVendorName) {
+    const { data: assignedVendor } = await supabase
+      .from('vendors')
+      .select('business_name')
+      .eq('id', booking.assigned_vendor_id)
+      .maybeSingle();
+    if (assignedVendor) {
+      vendorMap.set(booking.assigned_vendor_id, assignedVendor.business_name);
+      bookingVendorName = assignedVendor.business_name;
+    }
+  }
   const ambulanceMap = new Map((requestAmbulances ?? []).map((row) => [row.id, row]));
 
   // The assigned ambulance may not appear in the request rows (e.g. changed
@@ -130,6 +188,7 @@ export default async function AdminBookingDetailPage({ params }: { params: { id:
       estimated_fare: booking.estimated_fare,
       booking_fee: booking.booking_fee,
       status: booking.status,
+      assigned_vendor_id: booking.assigned_vendor_id,
       assigned_ambulance_id: booking.assigned_ambulance_id,
       refund_flagged: booking.refund_flagged,
       cancellation_reason: booking.cancellation_reason,
@@ -144,6 +203,8 @@ export default async function AdminBookingDetailPage({ params }: { params: { id:
     },
     categoryName: category?.name || 'Ambulance',
     hospitalName: hospital?.name || null,
+    assignedVendorName: bookingVendorName,
+    assignable,
     ambulance: assignedDetailRow
       ? {
           id: booking.assigned_ambulance_id ?? '',

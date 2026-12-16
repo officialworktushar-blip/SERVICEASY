@@ -128,7 +128,7 @@ export function BookingOperations({ bookingId, status, payment }: BookingOperati
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Cancel this booking</DialogTitle>
-                <DialogDescription>The responder is released and pending dispatch requests are cancelled.</DialogDescription>
+                <DialogDescription>The assigned ambulance is released and pending dispatch requests are cancelled.</DialogDescription>
               </DialogHeader>
               <div className="space-y-2">
                 <Label htmlFor="cancel-reason">Reason</Label>

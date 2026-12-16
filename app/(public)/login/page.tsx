@@ -37,9 +37,14 @@ export default async function CustomerLoginPage({
                 </Link>
               </p>
               <p className="text-navy-400">
-                Responders:{' '}
+                Vendors:{' '}
+                <Link href="/vendor/login" className="font-semibold text-navy hover:underline">
+                  Vendor sign in
+                </Link>
+                {' · '}
+                Drivers:{' '}
                 <Link href="/responder/login" className="font-semibold text-navy hover:underline">
-                  Responder sign in
+                  Driver sign in
                 </Link>
                 {' · '}
                 Admin:{' '}

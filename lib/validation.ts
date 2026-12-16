@@ -344,7 +344,7 @@ export const noAmbulanceRefundSchema = z.object({
 
 export const adminBookingAssignSchema = z.object({
   bookingId: z.string().uuid(),
-  responderId: z.string().uuid(),
+  ambulanceId: z.string().uuid(),
   mode: z.enum(['assign', 'reassign']).default('assign')
 });
 
@@ -611,6 +611,68 @@ export const vendorAmbulanceCreateSchema = z.object({
 export const vendorAmbulanceUpdateSchema = vendorAmbulanceCreateSchema.extend({
   id: z.string().uuid(),
   isActive: z.boolean()
+});
+
+export const vendorIdSchema = z.object({
+  vendorId: z.string().uuid()
+});
+
+export const vendorRejectionSchema = vendorIdSchema.extend({
+  reason: z.string().trim().min(3).max(300)
+});
+
+export const vendorDocumentVerificationSchema = z
+  .object({
+    vendorId: z.string().uuid(),
+    documentType: z.enum(vendorDocuments.vendorDocumentTypes),
+    status: z.enum(['verified', 'rejected']),
+    reason: z.string().trim().min(3).max(300).optional()
+  })
+  .refine((value) => value.status !== 'rejected' || Boolean(value.reason), {
+    path: ['reason'],
+    message: 'Enter a rejection reason'
+  });
+
+export const adminVendorCreateSchema = z.object({
+  businessName: z.string().trim().min(2, 'Enter the business name').max(160, 'Business name is too long'),
+  ownerName: z.string().trim().min(2, 'Enter the owner name').max(120, 'Owner name is too long'),
+  phone: indianPhoneSchema,
+  email: z.string().trim().min(1, 'Enter the email address').email('Enter a valid email address'),
+  password: z.string().min(8, 'Use at least 8 characters for the password').max(72, 'Password is too long'),
+  city: z.string().trim().min(2, 'Enter the city').max(80, 'City is too long'),
+  address: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+    z.string().trim().min(5, 'Enter the business address').max(300, 'Address is too long').nullable().optional()
+  ),
+  gstNo: vendorGstSchema
+});
+
+export const ambulanceIdSchema = z.object({
+  id: z.string().uuid()
+});
+
+export const ambulanceVerificationSchema = z
+  .object({
+    id: z.string().uuid(),
+    decision: z.enum(['approve', 'reject']),
+    reason: z.string().trim().min(3).max(300).optional()
+  })
+  .refine((value) => value.decision !== 'reject' || Boolean(value.reason), {
+    path: ['reason'],
+    message: 'Enter a rejection reason'
+  });
+
+export const ambulanceDocumentUrlSchema = z.object({
+  id: z.string().uuid(),
+  documentType: z.enum(vendorDocuments.vendorAmbulanceDocumentTypes)
+});
+
+export const adminAmbulanceCreateSchema = ambulanceCreateSchema.extend({
+  vendorId: z.string().uuid('Select a vendor').nullable()
+});
+
+export const adminAmbulanceUpdateSchema = ambulanceUpdateSchema.extend({
+  vendorId: z.string().uuid('Select a vendor').nullable()
 });
 
 export const vendorAmbulanceAvailabilitySchema = z.object({

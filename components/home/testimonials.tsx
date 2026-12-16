@@ -3,8 +3,8 @@ import { Badge } from '@/components/ui/badge';
 
 const testimonials = [
   { name: 'A. Sharma', location: 'Mumbai', quote: 'The ambulance arrived quickly and the live tracking kept our family calm during a stressful moment.' },
-  { name: 'R. Verma', location: 'Navi Mumbai', quote: 'Booking was simple, pricing was clear, and the driver coordinated with us on the phone the whole way.' },
-  { name: 'S. Khan', location: 'Thane', quote: 'Professional responders and a clean ambulance. We reached the hospital without any confusion.' }
+  { name: 'R. Verma', location: 'Navi Mumbai', quote: 'Booking was simple, pricing was clear, and the crew coordinated with us on the phone the whole way.' },
+  { name: 'S. Khan', location: 'Thane', quote: 'Professional crew and a clean ambulance. We reached the hospital without any confusion.' }
 ];
 
 export function Testimonials() {

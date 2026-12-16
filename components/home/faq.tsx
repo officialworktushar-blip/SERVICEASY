@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 const faqs = [
   { q: 'What is the booking fee?', a: 'A small booking fee is charged to confirm dispatch. The estimated fare is shown before you pay, and the remaining amount is handled as per the trip details.' },
   { q: 'How do payments work?', a: 'You pay the booking fee securely online during booking. Any additional fare details are communicated transparently before and during the trip.' },
-  { q: 'How are drivers verified?', a: 'Responders go through an approval process, including document checks and vehicle verification, before they can accept trips on SERVICEASY.' },
+  { q: 'How are ambulance partners verified?', a: 'Vendors and their ambulances go through an approval process, including document checks and vehicle verification, before they can accept bookings on SERVICEASY.' },
   { q: 'Can I cancel a booking?', a: 'Yes. Cancellation and refund eligibility depend on the booking status and timing. Please review the refund policy or contact support for assistance.' },
   { q: 'Can I track my ambulance?', a: 'Yes. After booking, you get live GPS tracking so you can follow the ambulance from pickup to the hospital.' },
   { q: 'Which areas do you serve?', a: 'We currently focus on Mumbai and nearby areas, and we are expanding. Check the service areas section or contact support to confirm coverage.' }

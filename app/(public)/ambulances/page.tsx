@@ -137,7 +137,7 @@ export default async function AmbulancesPage() {
           <h1 className="mt-3 text-4xl font-extrabold leading-tight sm:text-5xl">The right vehicle for the right care</h1>
           <p className="mt-5 text-base text-navy-100 sm:text-lg">
             Choose a category based on the patient&apos;s condition and the distance involved. Every paid booking is
-            dispatched to a verified responder, with the fare shown before payment.
+            dispatched to a verified ambulance partner, with the fare shown before payment.
           </p>
           <Button asChild variant="emergency" size="lg" className="mt-8">
             <Link href="/book">

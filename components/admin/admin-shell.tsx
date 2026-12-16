@@ -27,7 +27,7 @@ const navigation = [
   { href: '/admin/live-map', label: 'Live Map', icon: Map },
   { href: '/admin/bookings', label: 'Bookings', icon: ClipboardList },
   { href: '/admin/ambulances', label: 'Ambulances', icon: Ambulance },
-  { href: '/admin/responders', label: 'Responders', icon: Users },
+  { href: '/admin/vendors', label: 'Vendors', icon: Users },
   { href: '/admin/hospitals', label: 'Hospitals', icon: Building2 },
   { href: '/admin/categories', label: 'Categories', icon: Tags },
   { href: '/admin/payments', label: 'Payments', icon: CreditCard },

@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SITE_CONFIG } from '@/lib/config';
 
-const trustItems = ['Fast response', 'GPS tracked', 'Verified drivers'];
+const trustItems = ['Fast response', 'GPS tracked', 'Verified partners'];
 
 export function HomeHero() {
   return (
@@ -55,7 +55,7 @@ export function HomeHero() {
           <p className="text-sm font-semibold uppercase tracking-widest text-emergency">SERVICEASY promise</p>
           <ul className="mt-5 space-y-4">
             {[
-              'Nearest verified responder dispatched',
+              'Nearest verified ambulance dispatched',
               'Live GPS tracking for your family',
               'Transparent fare before you pay'
             ].map((item) => (

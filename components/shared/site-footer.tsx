@@ -20,7 +20,7 @@ const columns = [
       { href: '/contact', label: 'Contact us' },
       { href: '/vendor/register', label: 'Become a Partner' },
       { href: '/vendor/login', label: 'Partner Login' },
-      { href: '/responder', label: 'Responder panel' },
+      { href: '/responder', label: 'Driver panel' },
       { href: '/admin', label: 'Admin panel' }
     ]
   },
@@ -42,7 +42,7 @@ export function SiteFooter() {
           <BrandLogo />
           <p className="mt-4 max-w-sm text-sm text-navy-200">
             Ambulance Support – Fast • Reliable • Always There. Emergency and non-emergency patient
-            transport, dispatched to the nearest available responder.
+            transport, dispatched to the nearest available verified ambulance partner.
           </p>
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <a

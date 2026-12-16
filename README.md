@@ -2,17 +2,17 @@
 
 ## परिचय / Overview
 
-**Hindi:** SERVICEASY एक 24/7 एम्बुलेंस बुकिंग और लाइव ट्रैकिंग ऐप है। ग्राहक बिना लॉगिन बुकिंग कर सकते हैं, रेस्पॉन्डर नजदीकी रिक्वेस्ट स्वीकार कर सकते हैं, और एडमिन डिस्पैच, भुगतान और रेस्पॉन्डर प्रबंधित कर सकते हैं।
+**Hindi:** SERVICEASY एक 24/7 एम्बुलेंस बुकिंग और लाइव ट्रैकिंग ऐप है। ग्राहक बिना लॉगिन बुकिंग कर सकते हैं, वेंडर (एम्बुलेंस पार्टनर) नजदीकी रिक्वेस्ट स्वीकार कर सकते हैं, और एडमिन डिस्पैच, भुगतान और वेंडर/एम्बुलेंस प्रबंधित कर सकते हैं।
 
-**English:** SERVICEASY is a 24/7 ambulance booking, dispatch, payment, and live-tracking application built with Next.js, Supabase, Razorpay, and OpenStreetMap.
+**English:** SERVICEASY is a 24/7 ambulance booking, dispatch, payment, and live-tracking application built with Next.js, Supabase, Razorpay, and OpenStreetMap. Ambulance vendors register, get approved by admin, add their fleet, and accept nearby booking requests.
 
 ## मुख्य विशेषताएँ / Features
 
 - Guest ambulance booking with server-calculated fare.
 - Razorpay booking fee, webhook confirmation, and audited refunds.
 - Token-based customer tracking without exposing direct database rows.
-- Responder self-registration, admin approval, live location, and trip status updates.
-- Admin dashboard with dispatch, live map, hospitals, categories, settings, payments, and audit logs.
+- Vendor self-registration, admin approval, vendor fleet management, live ambulance tracking, and trip status updates.
+- Admin dashboard with dispatch, live map, vendors, ambulances, hospitals, categories, settings, payments, and audit logs.
 - Installable PWA with offline fallback.
 - Hindi-English friendly documentation, SEO metadata, sitemap, and robots rules.
 
@@ -22,7 +22,7 @@
 |---|---|
 | Frontend | Next.js 14 App Router, React 18, TypeScript, Tailwind CSS |
 | Backend / Database | Supabase Postgres, PostGIS, Auth, Realtime, Storage |
-| Server logic | Route Handlers under `app/api`, Server Actions under `app/admin` and `app/responder` |
+| Server logic | Route Handlers under `app/api`, Server Actions under `app/admin`, `app/vendor` and `app/responder` |
 | Payments | Razorpay Orders, checkout, webhook HMAC verification, refunds |
 | Maps | Leaflet + OpenStreetMap tiles, Nominatim geocoding through server routes |
 | Validation | Zod schemas in `lib/validation.ts` |
@@ -75,7 +75,16 @@ Run files in this exact order in the Supabase SQL editor or Supabase CLI.
 13. `supabase/migrations/014_tracking.sql`
 14. `supabase/migrations/015_admin_operations.sql`
 15. `supabase/migrations/016_security_hardening.sql`
-16. `supabase/seed.sql`
+16. `supabase/migrations/017_responder_moderation.sql`
+17. `supabase/migrations/019_authenticated_grants.sql`
+18. `supabase/migrations/020_public_hospitals.sql`
+19. `supabase/migrations/021_vendor_role_enum.sql` — run this file alone; Postgres cannot use a new enum value in the same script.
+20. `supabase/migrations/022_vendors.sql`
+21. `supabase/migrations/023_vendor_ambulances_and_dispatch.sql`
+22. `supabase/migrations/024_vendor_dispatch_functions.sql`
+23. `supabase/migrations/025_vendor_rls.sql`
+24. `supabase/migrations/026_vendor_settings.sql`
+25. `supabase/seed.sql`
 
 `supabase/migrations/013_optional_cron.sql` is optional, commented, and not enabled. More details are in `supabase/README.md`.
 
@@ -152,9 +161,10 @@ https://YOUR_DOMAIN/api/razorpay/webhook
 - Razorpay checkout opens; successful payment triggers the webhook and dispatch.
 - Failed payment keeps the booking retryable.
 - Customer tracking opens by token and shows live status.
-- Responder registration creates a `pending` application.
-- Admin approval allows responder login and availability toggle.
-- Responder accepts a request; competing requests are cancelled.
+- Vendor registration at `/vendor/register` creates a `pending` application; admin approves it in Admin → Vendors.
+- An approved vendor adds ambulances in the vendor portal; admin verifies each ambulance in Admin → Ambulances.
+- A paid booking is offered to the nearest eligible vendors; a vendor accepts with one of its verified, available ambulances and competing offers are cancelled.
+- Admins can also assign or reassign a booking manually from the booking detail page.
 - Trip status advances through `on_the_way`, `arrived`, `picked_up`, and `completed`.
 - Admin refund records an idempotency key and cannot double-refund.
 - Admin audit log captures mutations.

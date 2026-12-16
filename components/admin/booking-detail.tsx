@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { z } from 'zod';
 import { ArrowLeft, Clock3, ExternalLink, MapPin, Navigation, Phone } from 'lucide-react';
+import { BookingAssign, type AssignableVendor } from '@/components/admin/booking-assign';
 import { BookingOperations, type BookingRequestRow } from '@/components/admin/booking-operations';
 import { MapView, type MapMarker, type MapPolyline } from '@/src/components/map/map-view';
 import type { LatLng } from '@/src/lib/maps/types';
@@ -41,6 +42,7 @@ export type BookingDetailData = {
     estimated_fare: number;
     booking_fee: number;
     status: BookingStatus;
+    assigned_vendor_id: string | null;
     assigned_ambulance_id: string | null;
     refund_flagged: boolean;
     cancellation_reason: string | null;
@@ -55,6 +57,8 @@ export type BookingDetailData = {
   };
   categoryName: string;
   hospitalName: string | null;
+  assignedVendorName: string | null;
+  assignable: AssignableVendor[];
   ambulance: {
     id: string;
     vehicleNumber: string;
@@ -278,6 +282,14 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
         }
       />
 
+      {data.assignable.length > 0 && (
+        <BookingAssign
+          bookingId={data.booking.id}
+          isReassign={data.booking.assigned_vendor_id !== null}
+          vendors={data.assignable}
+        />
+      )}
+
       <Card className="overflow-hidden">
         <CardHeader>
           <CardTitle>Live map</CardTitle>
@@ -363,7 +375,7 @@ export function AdminBookingDetail({ data, serverNow }: { data: BookingDetailDat
             <div className="flex items-start justify-between gap-4">
               <span className="text-navy-400">Vendor</span>
               <span className="text-right font-semibold">
-                {data.ambulance?.vendorName || 'Not assigned'}
+                {data.assignedVendorName || data.ambulance?.vendorName || 'Not assigned'}
               </span>
             </div>
             <div className="flex items-start justify-between gap-4">

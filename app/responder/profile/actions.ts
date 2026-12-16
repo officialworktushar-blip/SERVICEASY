@@ -260,7 +260,7 @@ export async function saveResponderDocumentAction(formData: FormData): Promise<A
   }
 
   revalidatePath('/responder/profile');
-  revalidatePath('/admin/responders');
-  revalidatePath(`/admin/responders/${responder.id}`);
+  revalidatePath('/admin/ambulances');
+  revalidatePath('/admin/vendors');
   return { ok: true, message: 'Document uploaded. Verification is pending.' };
 }

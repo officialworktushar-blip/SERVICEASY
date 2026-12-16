@@ -16,7 +16,7 @@ const steps: { icon: LucideIcon; title: string; description: string }[] = [
     icon: MapPin,
     title: 'Choose your pickup',
     description:
-      'Share your pickup point by GPS, by searching an address, or by dragging the pin. We reverse-geocode the exact spot so the responder knows where to find you.'
+      'Share your pickup point by GPS, by searching an address, or by dragging the pin. We reverse-geocode the exact spot so the crew knows where to find you.'
   },
   {
     icon: Navigation,
@@ -28,7 +28,7 @@ const steps: { icon: LucideIcon; title: string; description: string }[] = [
     icon: CreditCard,
     title: 'Pay a small booking fee',
     description:
-      'A transparent booking fee reserves the nearest available responder through secure Razorpay checkout. The remaining trip fare is settled directly after pickup.'
+      'A transparent booking fee reserves the nearest available verified ambulance through secure Razorpay checkout. The remaining trip fare is settled directly after pickup.'
   },
   {
     icon: Radio,
@@ -50,19 +50,19 @@ const faqs = [
       'The quote uses the ambulance category, base price, per-kilometre rate and the distance between your pickup pin and the destination. Nothing is added silently at the end.'
   },
   {
-    question: 'What happens if no responder is available?',
+    question: 'What happens if no ambulance is available?',
     answer:
-      'The booking stays visible to nearby verified responders. If nobody accepts, the booking is cancelled and the booking fee is refunded through the original payment method.'
+      'The booking stays visible to nearby verified ambulance partners. If nobody accepts, the booking is cancelled and the booking fee is refunded through the original payment method.'
   },
   {
     question: 'Can I change the hospital later?',
     answer:
-      'Yes. Tell the responder when they call, or contact support. The final destination is confirmed with the patient or family at pickup.'
+      'Yes. Tell the crew when they call, or contact support. The final destination is confirmed with the patient or family at pickup.'
   },
   {
     question: 'Is live tracking available on every booking?',
     answer:
-      'Every paid booking gets a token-based tracking link once a responder is assigned. It never exposes your full address or phone number publicly.'
+      'Every paid booking gets a token-based tracking link once an ambulance is assigned. It never exposes your full address or phone number publicly.'
   },
   {
     question: 'What if I need help right now?',
