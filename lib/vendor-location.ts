@@ -3,7 +3,7 @@ import type { VendorLocation } from '@/lib/vendor-documents';
 const cityCoordinates: Record<string, { lat: number; lng: number }> = {
   mumbai: { lat: 19.076, lng: 72.8777 },
   delhi: { lat: 28.6139, lng: 77.209 },
-  new delhi: { lat: 28.6139, lng: 77.209 },
+  'new delhi': { lat: 28.6139, lng: 77.209 },
   bengaluru: { lat: 12.9716, lng: 77.5946 },
   bangalore: { lat: 12.9716, lng: 77.5946 },
   hyderabad: { lat: 17.385, lng: 78.4867 },
@@ -19,9 +19,9 @@ const cityCoordinates: Record<string, { lat: number; lng: number }> = {
 };
 
 export function defaultVendorLocation(address: string, city: string): VendorLocation {
-  const normalizedCity = city.trim().toLowerCase();
+  const normalizedCity = city.trim().toLowerCase().replace(/\s+/g, ' ');
   const match = Object.entries(cityCoordinates).find(([name]) => name === normalizedCity);
-  const coordinates = match ? match[1] : { lat: 19.076, lng: 72.8777 };
+  const coordinates = match?.[1] ?? { lat: 19.076, lng: 72.8777 };
   const location: VendorLocation = { lat: coordinates.lat, lng: coordinates.lng };
   if (address) location.address = address;
   return location;
