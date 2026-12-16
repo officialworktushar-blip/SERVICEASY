@@ -112,7 +112,7 @@ async function requireCategory(admin: AdminClient, categoryId: string): Promise<
 }
 
 async function loadOwnedAmbulance(admin: AdminClient, vendorId: string, ambulanceId: string) {
-  const { data, error } = await admin
+  const { data: row, error } = await admin
     .from('ambulances')
     .select(
       'id, vendor_id, documents, verification_status, availability, is_active, driver_profile_id, driver_name, driver_phone'
