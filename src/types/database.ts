@@ -771,6 +771,10 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
+      find_auth_user_id_by_email: {
+        Args: { p_email: string };
+        Returns: string;
+      };
       is_admin: {
         Args: Record<string, never>;
         Returns: boolean;

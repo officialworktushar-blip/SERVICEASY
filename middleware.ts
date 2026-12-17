@@ -66,6 +66,10 @@ function logAuthRedirect(reason: string, details: Record<string, unknown> = {}) 
   console.error('[middleware] auth redirect', { reason, ...details });
 }
 
+function logAuthInfo(reason: string, details: Record<string, unknown> = {}) {
+  console.info('[middleware] auth redirect', { reason, ...details });
+}
+
 async function handleRequest(request: NextRequest, response: NextResponse) {
   const pathname = request.nextUrl.pathname;
   const pendingCookies: { name: string; value: string; options: CookieOptions }[] = [];
@@ -145,7 +149,7 @@ async function handleRequest(request: NextRequest, response: NextResponse) {
             ...errorDetails(error)
           });
         } else if (role === 'vendor') {
-          logAuthRedirect('vendor_already_signed_in', { userId: user.id, pathname, vendorStatus });
+          logAuthInfo('vendor_already_signed_in', { userId: user.id, pathname, vendorStatus });
           return redirectTo(vendorHomePath(vendorStatus));
         }
       }
@@ -196,7 +200,7 @@ async function handleRequest(request: NextRequest, response: NextResponse) {
             ...errorDetails(error)
           });
         } else if (role === 'admin') {
-          logAuthRedirect('admin_already_signed_in', { userId: user.id, pathname });
+          logAuthInfo('admin_already_signed_in', { userId: user.id, pathname });
           return redirectTo('/admin');
         }
       }
@@ -235,7 +239,7 @@ async function handleRequest(request: NextRequest, response: NextResponse) {
           ...errorDetails(error)
         });
       } else if (role === 'responder') {
-        logAuthRedirect('responder_already_signed_in', { userId: user.id, pathname });
+        logAuthInfo('responder_already_signed_in', { userId: user.id, pathname });
         return redirectTo(responderHomePath());
       }
     }

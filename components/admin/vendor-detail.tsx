@@ -3,8 +3,9 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, PauseCircle, RotateCcw, XCircle } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, Copy, PauseCircle, RotateCcw, XCircle } from 'lucide-react';
 import {
+  adminResetVendorPasswordAction,
   approveVendorAction,
   reactivateVendorAction,
   rejectVendorAction,
@@ -132,6 +133,8 @@ export function VendorDetail({ data }: { data: VendorDetailData }) {
   const [reasonDialog, setReasonDialog] = useState<ReasonDialog>(null);
   const [reason, setReason] = useState('');
   const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const [resetCredentials, setResetCredentials] = useState<{ email: string; password: string } | null>(null);
+  const [resetCopied, setResetCopied] = useState(false);
   const [, startTransition] = useTransition();
   const router = useRouter();
   const { toast } = useToast();
@@ -217,6 +220,47 @@ export function VendorDetail({ data }: { data: VendorDetailData }) {
     });
   }
 
+  function runResetPassword() {
+    setError(null);
+    setPendingKey('reset_password');
+    startTransition(async () => {
+      try {
+        const result = await adminResetVendorPasswordAction(data.id);
+        if (!result.ok) {
+          setError(result.message);
+          toast({ title: 'Reset failed', description: result.message, variant: 'error' });
+          return;
+        }
+        setResetCredentials(result.credentials);
+        setResetCopied(false);
+        toast({
+          title: 'Password reset',
+          description: result.message,
+          variant: result.auditWarning ? 'default' : 'success'
+        });
+      } catch (err) {
+        logClientFailure('reset_password', err);
+        const message = 'Could not reset the password.';
+        setError(message);
+        toast({ title: 'Reset failed', description: message, variant: 'error' });
+      } finally {
+        setPendingKey(null);
+      }
+    });
+  }
+
+  async function copyResetCredentials() {
+    if (!resetCredentials) return;
+    const text = `Email: ${resetCredentials.email}\nPassword: ${resetCredentials.password}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setResetCopied(true);
+      window.setTimeout(() => setResetCopied(false), 2000);
+    } catch {
+      toast({ title: 'Copy failed', description: 'Select the credentials and copy them manually.', variant: 'error' });
+    }
+  }
+
   function submitReason() {
     if (!reasonDialog) return;
     const value = reason.trim();
@@ -260,6 +304,36 @@ export function VendorDetail({ data }: { data: VendorDetailData }) {
         <Alert variant="emergency">
           <AlertDescription>Rejection reason: {data.rejectionReason}</AlertDescription>
         </Alert>
+      )}
+
+      {resetCredentials && (
+        <Card>
+          <CardHeader>
+            <CardTitle>New temporary password</CardTitle>
+            <CardDescription>
+              Shown only once — share it with the vendor. They sign in at /vendor/login.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Alert variant="emergency">
+              <AlertDescription>Shown only once. Store these credentials securely.</AlertDescription>
+            </Alert>
+            <div className="rounded-lg border border-navy-100 bg-surface p-4 font-mono text-sm">
+              <p>
+                <span className="text-navy-400">Email: </span>
+                {resetCredentials.email}
+              </p>
+              <p>
+                <span className="text-navy-400">Password: </span>
+                {resetCredentials.password}
+              </p>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={() => void copyResetCredentials()}>
+              {resetCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              {resetCopied ? 'Copied' : 'Copy credentials'}
+            </Button>
+          </CardContent>
+        </Card>
       )}
 
       <Card>
@@ -313,6 +387,14 @@ export function VendorDetail({ data }: { data: VendorDetailData }) {
               onClick={() => runModeration('reactivate')}
             >
               <RotateCcw className="h-4 w-4" /> {busy('moderation:reactivate') ? 'Reactivating…' : 'Reactivate'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              aria-busy={busy('reset_password')}
+              onClick={runResetPassword}
+            >
+              {busy('reset_password') ? 'Resetting…' : 'Reset password'}
             </Button>
           </div>
         </CardContent>

@@ -13,13 +13,23 @@ import type { ApprovalStatus, UserRole } from '@/lib/supabase/types';
 import { loginSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
 import { clientIp, rateLimit } from '@/src/lib/rateLimit';
 
-type ErrorLike = {
-  message?: unknown;
-  code?: unknown;
-  details?: unknown;
-  hint?: unknown;
-  status?: unknown;
-} | null;
+type LoginDiagnostics = {
+  portal: string;
+  maskedEmail: string;
+};
+
+function maskEmail(email: string): string {
+  const at = email.indexOf('@');
+  if (at <= 0) return '***';
+  return `${email.slice(0, Math.min(2, at))}***${email.slice(at)}`;
+}
+
+function loginPortal(role: UserRole | undefined): string {
+  if (role === 'admin') return 'admin';
+  if (role === 'responder') return 'driver';
+  if (role === 'vendor') return 'vendor';
+  return 'customer';
+}
 
 function logLoginFailure(
   step: string,
@@ -27,29 +37,41 @@ function logLoginFailure(
   error: unknown,
   context: Record<string, unknown> = {}
 ) {
-  const errorLike = (error && typeof error === 'object' ? error : null) as ErrorLike;
-  const message =
-    (typeof errorLike?.message === 'string' ? errorLike.message : null) ??
-    (error instanceof Error ? error.message : String(error));
+  let message = error instanceof Error ? error.message : String(error);
+  let code: unknown = null;
+  let details: unknown = null;
+  let hint: unknown = null;
+  let status: unknown = null;
+  if (error && typeof error === 'object') {
+    if ('message' in error && typeof error.message === 'string') message = error.message;
+    if ('code' in error) code = error.code;
+    if ('details' in error) details = error.details;
+    if ('hint' in error) hint = error.hint;
+    if ('status' in error) status = error.status;
+  }
 
   console.error('[auth/login] failure', {
     step,
     userId,
     ...context,
     message,
-    code: errorLike?.code ?? null,
-    details: errorLike?.details ?? null,
-    hint: errorLike?.hint ?? null,
-    status: errorLike?.status ?? null
+    code,
+    details,
+    hint,
+    status
   });
 }
 
-async function signOutAfterFailure(supabase: ReturnType<typeof createClient>, userId: string | null) {
+async function signOutAfterFailure(
+  supabase: ReturnType<typeof createClient>,
+  userId: string | null,
+  diagnostics: LoginDiagnostics
+) {
   try {
     const { error } = await supabase.auth.signOut();
-    if (error) logLoginFailure('auth.signOut_after_failure', userId, error);
+    if (error) logLoginFailure('auth.signOut_after_failure', userId, error, diagnostics);
   } catch (error) {
-    logLoginFailure('auth.signOut_after_failure', userId, error);
+    logLoginFailure('auth.signOut_after_failure', userId, error, diagnostics);
   }
 }
 
@@ -101,7 +123,8 @@ function metadataString(value: unknown): string | null {
 async function trySelfHealVendorRow(
   admin: ReturnType<typeof createAdminClient>,
   user: User,
-  profile: AuthProfile
+  profile: AuthProfile,
+  diagnostics: LoginDiagnostics
 ): Promise<{ row: VendorRow | null; fatal: boolean }> {
   const meta: Record<string, unknown> = user.user_metadata ?? {};
   const businessName =
@@ -132,7 +155,7 @@ async function trySelfHealVendorRow(
     phone.length < 10 ||
     phone.length > 20
   ) {
-    logLoginFailure('vendors.self_heal', user.id, new Error('Missing vendor details in auth metadata'));
+    logLoginFailure('vendors.self_heal', user.id, new Error('Missing vendor details in auth metadata'), diagnostics);
     return { row: null, fatal: false };
   }
 
@@ -154,12 +177,27 @@ async function trySelfHealVendorRow(
     .maybeSingle();
 
   if (healError) {
-    logLoginFailure('vendors.self_heal.insert', user.id, healError);
+    logLoginFailure('vendors.self_heal.insert', user.id, healError, diagnostics);
     return { row: null, fatal: true };
   }
   if (!healed) {
-    logLoginFailure('vendors.self_heal.insert', user.id, new Error('No vendor row was created'));
+    logLoginFailure('vendors.self_heal.insert', user.id, new Error('No vendor row was created'), diagnostics);
     return { row: null, fatal: true };
+  }
+
+  // Public registration stores registration_type 'vendor' in the auth metadata
+  // but handle_new_user() only honours 'responder', so a customer-profiled
+  // signup is promoted to 'vendor' here once its pending row exists.
+  if (profile.role !== 'vendor') {
+    const { error: promoteError } = await admin
+      .from('profiles')
+      .update({ role: 'vendor' })
+      .eq('id', user.id);
+    if (promoteError) {
+      logLoginFailure('profiles.promote_vendor', user.id, promoteError, diagnostics);
+      return { row: null, fatal: true };
+    }
+    profile.role = 'vendor';
   }
 
   return { row: healed, fatal: false };
@@ -203,11 +241,12 @@ export async function POST(request: Request) {
   }
 
   const { email, password, role: expectedRole, next } = parsed.data;
+  const diagnostics: LoginDiagnostics = { portal: loginPortal(expectedRole), maskedEmail: maskEmail(email) };
   const supabase = createClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
-    logLoginFailure('auth.signInWithPassword', null, error);
+    logLoginFailure('auth.signInWithPassword', null, error, diagnostics);
     const code = typeof error.code === 'string' ? error.code : '';
     const message = typeof error.message === 'string' ? error.message : '';
     if (code === 'invalid_credentials' || /invalid login credentials/i.test(message)) {
@@ -224,8 +263,8 @@ export async function POST(request: Request) {
 
   const user = data.user;
   if (!user?.id) {
-    logLoginFailure('auth.signInWithPassword', null, new Error('Password sign-in returned no user id'));
-    await signOutAfterFailure(supabase, null);
+    logLoginFailure('auth.signInWithPassword', null, new Error('Password sign-in returned no user id'), diagnostics);
+    await signOutAfterFailure(supabase, null, diagnostics);
     return NextResponse.json({ error: 'Unable to sign in. Please try again.' }, { status: 500 });
   }
 
@@ -235,8 +274,8 @@ export async function POST(request: Request) {
   try {
     admin = createAdminClient();
   } catch (error) {
-    logLoginFailure('admin.createClient', userId, error);
-    await signOutAfterFailure(supabase, userId);
+    logLoginFailure('admin.createClient', userId, error, diagnostics);
+    await signOutAfterFailure(supabase, userId, diagnostics);
     return NextResponse.json(
       { error: 'Unable to verify your account right now. Please try again.' },
       { status: 500 }
@@ -250,8 +289,8 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (profileError) {
-    logLoginFailure('profiles.select', userId, profileError);
-    await signOutAfterFailure(supabase, userId);
+    logLoginFailure('profiles.select', userId, profileError, diagnostics);
+    await signOutAfterFailure(supabase, userId, diagnostics);
     return NextResponse.json(
       { error: 'Unable to verify your account right now. Please try again.' },
       { status: 500 }
@@ -259,20 +298,29 @@ export async function POST(request: Request) {
   }
 
   if (!profile) {
-    logLoginFailure('profiles.select', userId, new Error('No profile row found for authenticated user'));
-    await signOutAfterFailure(supabase, userId);
+    logLoginFailure('profiles.select', userId, new Error('No profile row found for authenticated user'), diagnostics);
+    await signOutAfterFailure(supabase, userId, diagnostics);
     return NextResponse.json(
       { error: 'Your account profile is missing. Please contact support.' },
       { status: 403 }
     );
   }
 
-  if (expectedRole && profile.role !== expectedRole) {
+  // Public vendor registration stores registration_type 'vendor' in the auth
+  // metadata while the profile may still be 'customer' until self-heal runs.
+  const registrationType = metadataString(user.user_metadata?.registration_type);
+  const vendorSignup =
+    profile.role === 'vendor' ||
+    (profile.role === 'customer' && registrationType === 'vendor');
+  const accessRole = vendorSignup && profile.role === 'customer' ? 'vendor' : profile.role;
+
+  if (expectedRole && accessRole !== expectedRole) {
     logLoginFailure('role.check', userId, new Error('Account role does not match the requested sign-in role'), {
       expectedRole,
-      actualRole: profile.role
+      actualRole: profile.role,
+      ...diagnostics
     });
-    await signOutAfterFailure(supabase, userId);
+    await signOutAfterFailure(supabase, userId, diagnostics);
     const label =
       expectedRole === 'admin'
         ? 'admin'
@@ -293,8 +341,8 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (responderError) {
-      logLoginFailure('responders.select', userId, responderError);
-      await signOutAfterFailure(supabase, userId);
+      logLoginFailure('responders.select', userId, responderError, diagnostics);
+      await signOutAfterFailure(supabase, userId, diagnostics);
       return NextResponse.json(
         { error: 'Unable to verify your account right now. Please try again.' },
         { status: 500 }
@@ -302,8 +350,8 @@ export async function POST(request: Request) {
     }
 
     if (!responderRow && expectedRole === 'responder') {
-      logLoginFailure('responders.select', userId, new Error('No responder row found for authenticated responder'));
-      await signOutAfterFailure(supabase, userId);
+      logLoginFailure('responders.select', userId, new Error('No responder row found for authenticated responder'), diagnostics);
+      await signOutAfterFailure(supabase, userId, diagnostics);
       return NextResponse.json(
         { error: 'Your responder details are missing. Please contact support.' },
         { status: 403 }
@@ -320,7 +368,7 @@ export async function POST(request: Request) {
   }
 
   let vendor: AuthVendor | null = null;
-  if (expectedRole === 'vendor' || profile.role === 'vendor') {
+  if (expectedRole === 'vendor' || vendorSignup) {
     let vendorRow: VendorRow | null = null;
     const { data: vendorData, error: vendorError } = await admin
       .from('vendors')
@@ -329,8 +377,8 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (vendorError) {
-      logLoginFailure('vendors.select', userId, vendorError);
-      await signOutAfterFailure(supabase, userId);
+      logLoginFailure('vendors.select', userId, vendorError, diagnostics);
+      await signOutAfterFailure(supabase, userId, diagnostics);
       return NextResponse.json(
         { error: 'Unable to verify your account right now. Please try again.' },
         { status: 500 }
@@ -338,10 +386,10 @@ export async function POST(request: Request) {
     }
     vendorRow = vendorData;
 
-    if (!vendorRow && profile.role === 'vendor') {
-      const healed = await trySelfHealVendorRow(admin, user, profile);
+    if (!vendorRow && vendorSignup) {
+      const healed = await trySelfHealVendorRow(admin, user, profile, diagnostics);
       if (healed.fatal) {
-        await signOutAfterFailure(supabase, userId);
+        await signOutAfterFailure(supabase, userId, diagnostics);
         return NextResponse.json(
           { error: 'Unable to verify your account right now. Please try again.' },
           { status: 500 }
@@ -351,8 +399,8 @@ export async function POST(request: Request) {
     }
 
     if (!vendorRow && expectedRole === 'vendor') {
-      logLoginFailure('vendors.select', userId, new Error('No vendor row found for authenticated vendor'));
-      await signOutAfterFailure(supabase, userId);
+      logLoginFailure('vendors.select', userId, new Error('No vendor row found for authenticated vendor'), diagnostics);
+      await signOutAfterFailure(supabase, userId, diagnostics);
       return NextResponse.json(
         { error: 'Your vendor details are missing. Please contact support.' },
         { status: 403 }

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { LoginForm } from '@/components/auth/login-form';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,8 +26,13 @@ export default async function AdminLoginPage({
             <CardTitle className="text-2xl">Admin sign in</CardTitle>
             <CardDescription>Manage dispatch, responders, hospitals and payments.</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             <LoginForm mode="admin" next={next} />
+            <p className="text-center text-sm">
+              <Link href="/forgot-password?portal=admin" className="font-semibold text-emergency hover:underline">
+                Forgot password?
+              </Link>
+            </p>
           </CardContent>
         </Card>
       </div>

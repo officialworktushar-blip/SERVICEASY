@@ -82,6 +82,7 @@ export async function registerVendorAction(input: {
     options: {
       data: {
         role: 'vendor',
+        registration_type: 'vendor',
         full_name: values.ownerName,
         owner_name: values.ownerName,
         phone: values.phone,
@@ -98,8 +99,8 @@ export async function registerVendorAction(input: {
     if (code === 'user_already_exists') {
       return {
         ok: false,
-        message: 'This email is already registered. Please log in.',
-        error: 'This email is already registered. Please log in.'
+        message: 'This email is already registered. Please log in, or use Forgot password.',
+        error: 'This email is already registered. Please log in, or use Forgot password.'
       };
     }
     const reference = newReference();
@@ -119,8 +120,8 @@ export async function registerVendorAction(input: {
     if (signOutError) logRegistrationFailure('auth.signOut_duplicate', user.id, signOutError);
     return {
       ok: false,
-      message: 'This email is already registered. Please log in.',
-      error: 'This email is already registered. Please log in.'
+      message: 'This email is already registered. Please log in, or use Forgot password.',
+      error: 'This email is already registered. Please log in, or use Forgot password.'
     };
   }
 

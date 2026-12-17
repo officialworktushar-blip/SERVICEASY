@@ -638,7 +638,7 @@ export const adminVendorCreateSchema = z.object({
   ownerName: z.string().trim().min(2, 'Enter the owner name').max(120, 'Owner name is too long'),
   phone: indianPhoneSchema,
   email: z.string().trim().min(1, 'Enter the email address').email('Enter a valid email address'),
-  password: z.string().min(8, 'Use at least 8 characters for the password').max(72, 'Password is too long'),
+  password: z.string().min(8, 'Use at least 8 characters for the password').max(72, 'Password is too long').optional(),
   city: z.string().trim().min(2, 'Enter the city').max(80, 'City is too long'),
   address: z.preprocess(
     (value) => (typeof value === 'string' && value.trim() === '' ? null : value),

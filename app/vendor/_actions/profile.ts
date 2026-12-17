@@ -142,12 +142,16 @@ export async function saveVendorProfileAction(input: {
   });
   if (auditError) {
     logProfileFailure('audit_logs.insert', context.user.id, vendorRow.id, auditError);
-    return { ok: false, message: 'Profile saved, but the audit log could not be written.' };
   }
 
   revalidatePath('/vendor/profile');
   revalidatePath('/admin/vendors');
-  return { ok: true, message: 'Profile updated.' };
+  return {
+    ok: true,
+    message: auditError
+      ? 'Profile updated. Audit logging failed; ask an administrator to review this change.'
+      : 'Profile updated.'
+  };
 }
 
 export async function saveVendorDocumentAction(formData: FormData): Promise<VendorActionResult> {

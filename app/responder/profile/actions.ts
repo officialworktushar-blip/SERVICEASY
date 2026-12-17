@@ -256,11 +256,15 @@ export async function saveResponderDocumentAction(formData: FormData): Promise<A
       details: auditError.details,
       hint: auditError.hint
     });
-    return { ok: false, error: 'Document saved, but the audit log could not be written.' };
   }
 
   revalidatePath('/responder/profile');
   revalidatePath('/admin/ambulances');
   revalidatePath('/admin/vendors');
-  return { ok: true, message: 'Document uploaded. Verification is pending.' };
+  return {
+    ok: true,
+    message: auditError
+      ? 'Document uploaded. Audit logging failed; ask an administrator to review this change.'
+      : 'Document uploaded. Verification is pending.'
+  };
 }

@@ -27,6 +27,11 @@ export default async function ResponderLoginPage({
           </CardHeader>
           <CardContent className="space-y-5">
             <LoginForm mode="responder" next={next} />
+            <p className="text-center text-sm">
+              <Link href="/forgot-password?portal=driver" className="font-semibold text-emergency hover:underline">
+                Forgot password?
+              </Link>
+            </p>
             <p className="text-center text-sm text-navy-600">
               New here?{' '}
               <Link href="/vendor/register" className="font-semibold text-emergency hover:underline">

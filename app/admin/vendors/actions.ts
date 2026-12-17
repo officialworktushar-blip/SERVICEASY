@@ -3,7 +3,9 @@
 import { revalidatePath } from 'next/cache';
 import { logAdminAction, withAuditWarning } from '@/lib/audit';
 import { logVendorAdminFailure } from '@/lib/admin/vendors';
+import { resolveAccountByEmail } from '@/lib/admin/resolve-account';
 import { friendlyAuthError, requireAdmin } from '@/lib/auth';
+import { generateTemporaryPassword } from '@/lib/temp-password';
 import { errorFieldValue } from '@/lib/error-fields';
 import type { ApprovalStatus } from '@/lib/enums';
 import {
@@ -38,7 +40,22 @@ export type AdminVendorCreateResult =
       credentials: { email: string; password: string };
       auditWarning?: boolean;
     }
-  | { ok: false; message: string; fieldErrors?: Record<string, string> };
+  | {
+      ok: false;
+      message: string;
+      fieldErrors?: Record<string, string>;
+      code?: string;
+      vendorId?: string;
+    };
+
+export type AdminVendorPasswordResetResult =
+  | {
+      ok: true;
+      message: string;
+      credentials: { email: string; password: string };
+      auditWarning?: boolean;
+    }
+  | { ok: false; message: string };
 
 type ModerationAction = 'approve' | 'reject' | 'suspend' | 'reactivate';
 
@@ -373,7 +390,6 @@ type AdminVendorCreateInput = {
   ownerName: string;
   phone: string;
   email: string;
-  password: string;
   city: string;
   address?: string | null;
   gstNo?: string | null;
@@ -392,71 +408,54 @@ function isEmailExistsError(error: unknown): boolean {
   return message.includes('already') || message.includes('exists') || message.includes('registered');
 }
 
-// When createUser reports the email already exists, look the account up and
-// repair a half-created vendor signup instead of failing. An existing vendors
-// row means the account is already a vendor; an admin or responder profile is
-// never modified.
-async function repairExistingVendorAccount(
+function vendorAuthMetadata(values: AdminVendorCreateInput) {
+  return {
+    full_name: values.ownerName,
+    phone: values.phone,
+    business_name: values.businessName,
+    owner_name: values.ownerName,
+    city: values.city,
+    address: values.address ?? null,
+    registration_type: 'vendor'
+  };
+}
+
+async function rollbackCreatedAuthUser(
   supabase: ReturnType<typeof createAdminClient>,
-  adminUserId: string,
-  values: AdminVendorCreateInput
-): Promise<AdminVendorCreateResult> {
-  const { data: listData, error: listError } = await supabase.auth.admin.listUsers({ perPage: 1000 });
-  if (listError) {
-    logVendorAdminFailure('auth.admin.listUsers', values.email, listError);
-    return { ok: false, message: 'This email is already registered. Please log in.' };
-  }
+  userId: string
+) {
+  const { error: deleteError } = await supabase.auth.admin.deleteUser(userId);
+  if (deleteError) logVendorAdminFailure('auth.admin.deleteUser_rollback', userId, deleteError);
+}
 
-  const existingUser = listData.users.find(
-    (user) => user.email?.toLowerCase() === values.email.toLowerCase()
-  );
-  if (!existingUser) {
-    logVendorAdminFailure(
-      'auth.admin.listUsers',
-      values.email,
-      new Error('Email reported as existing but no auth user was found')
-    );
-    return { ok: false, message: 'This email is already registered. Please log in.' };
-  }
-
-  const { data: existingVendor, error: existingVendorError } = await supabase
-    .from('vendors')
-    .select('id')
-    .eq('profile_id', existingUser.id)
-    .maybeSingle();
-
-  if (existingVendorError) {
-    logVendorAdminFailure('vendors.select', existingUser.id, existingVendorError);
-    return { ok: false, message: 'Could not check the existing vendor record.' };
-  }
-  if (existingVendor) {
-    return { ok: false, message: 'This email is already registered. Please log in.' };
-  }
-
-  const { data: existingProfile, error: profileLoadError } = await supabase
-    .from('profiles')
-    .select('id, role')
-    .eq('id', existingUser.id)
-    .maybeSingle();
-
-  if (profileLoadError) {
-    logVendorAdminFailure('vendor.create.profile.select', existingUser.id, profileLoadError);
-    return { ok: false, message: 'Could not check the existing profile.' };
-  }
-  if (existingProfile && existingProfile.role !== 'customer' && existingProfile.role !== 'vendor') {
-    logVendorAdminFailure(
-      'vendor.create.profile.repair',
-      existingUser.id,
-      new Error(`Refusing to convert existing ${existingProfile.role} account to vendor`)
-    );
-    return { ok: false, message: 'This email is already registered. Please log in.' };
-  }
-
+// Runs the profile upsert and the vendors insert, then treats everything after
+// the vendors row exists as best-effort post-commit work. Rollback of the auth
+// user is only allowed when this request created it AND a step before the
+// vendors insert failed.
+async function provisionVendorAccount({
+  supabase,
+  adminUserId,
+  userId,
+  values,
+  password,
+  createdHere,
+  reusedExistingAccount,
+  step
+}: {
+  supabase: ReturnType<typeof createAdminClient>;
+  adminUserId: string;
+  userId: string;
+  values: AdminVendorCreateInput;
+  password: string;
+  createdHere: boolean;
+  reusedExistingAccount: boolean;
+  step: string;
+}): Promise<AdminVendorCreateResult> {
   const { error: profileError } = await supabase
     .from('profiles')
     .upsert(
       {
-        id: existingUser.id,
+        id: userId,
         role: 'vendor',
         full_name: values.ownerName,
         phone: values.phone
@@ -465,7 +464,8 @@ async function repairExistingVendorAccount(
     );
 
   if (profileError) {
-    logVendorAdminFailure('vendor.create.profile.upsert', existingUser.id, profileError);
+    logVendorAdminFailure(`${step}.profile.upsert`, userId, profileError);
+    if (createdHere) await rollbackCreatedAuthUser(supabase, userId);
     return {
       ok: false,
       message: `Vendor profile could not be saved: ${dbErrorMessage(profileError, 'unknown error')}`
@@ -476,7 +476,7 @@ async function repairExistingVendorAccount(
   const { data: vendorRow, error: vendorError } = await supabase
     .from('vendors')
     .insert({
-      profile_id: existingUser.id,
+      profile_id: userId,
       business_name: values.businessName,
       owner_name: values.ownerName,
       phone: values.phone,
@@ -492,20 +492,14 @@ async function repairExistingVendorAccount(
     .select('id')
     .maybeSingle();
 
-  if (vendorError) {
-    logVendorAdminFailure('vendor.create.vendors.insert', existingUser.id, vendorError);
+  if (vendorError || !vendorRow) {
+    const failure = vendorError ?? new Error('No vendor row was created');
+    logVendorAdminFailure(`${step}.vendors.insert`, userId, failure);
+    if (createdHere) await rollbackCreatedAuthUser(supabase, userId);
     return {
       ok: false,
-      message: `Vendor record could not be saved: ${dbErrorMessage(vendorError, 'unknown error')}`
+      message: `Vendor record could not be saved: ${dbErrorMessage(failure, 'unknown error')}`
     };
-  }
-  if (!vendorRow) {
-    logVendorAdminFailure(
-      'vendor.create.vendors.insert',
-      existingUser.id,
-      new Error('No vendor row was created')
-    );
-    return { ok: false, message: 'Vendor record could not be saved: no row returned.' };
   }
 
   let auditWarning = false;
@@ -522,7 +516,7 @@ async function repairExistingVendorAccount(
         phone: values.phone,
         city: values.city,
         approved: true,
-        repaired_existing_account: true
+        reused_existing_account: reusedExistingAccount
       })
     });
   } catch (error) {
@@ -530,13 +524,52 @@ async function repairExistingVendorAccount(
     logVendorAdminFailure('audit_logs.insert', vendorRow.id, error);
   }
 
-  revalidatePath('/admin/vendors');
+  try {
+    revalidatePath('/admin/vendors');
+    revalidatePath(`/admin/vendors/${vendorRow.id}`);
+  } catch (error) {
+    console.error('[admin/vendors] post-commit failure', {
+      step: 'revalidatePath',
+      vendorId: vendorRow.id,
+      message: error instanceof Error ? error.message : String(error)
+    });
+  }
+
   return {
     ok: true,
-    message: withAuditWarning('Existing account linked and approved as a vendor.', auditWarning),
-    credentials: { email: values.email, password: values.password },
+    message: withAuditWarning(
+      reusedExistingAccount
+        ? 'Existing account linked and approved as a vendor.'
+        : 'Vendor created and approved.',
+      auditWarning
+    ),
+    credentials: { email: values.email, password },
     auditWarning
   };
+}
+
+function resolvedAccountFailure(
+  kind: 'admin' | 'driver_in_use' | 'vendor' | 'none' | 'error' | 'reusable',
+  vendorId?: string
+): AdminVendorCreateResult | null {
+  if (kind === 'admin') {
+    return { ok: false, message: 'This email belongs to an admin account.' };
+  }
+  if (kind === 'driver_in_use') {
+    return {
+      ok: false,
+      message: 'This email belongs to a driver account that is already assigned to an ambulance.'
+    };
+  }
+  if (kind === 'vendor') {
+    return {
+      ok: false,
+      code: 'already_vendor',
+      vendorId,
+      message: 'This email is already a vendor.'
+    };
+  }
+  return null;
 }
 
 export async function createVendorByAdminAction(input: unknown): Promise<AdminVendorCreateResult> {
@@ -552,22 +585,87 @@ export async function createVendorByAdminAction(input: unknown): Promise<AdminVe
 
   const values = parsed.data;
   const supabase = createAdminClient();
+  const password = generateTemporaryPassword();
+
+  const resolved = await resolveAccountByEmail(values.email);
+  if (resolved.kind === 'error') {
+    return { ok: false, message: 'Could not check the account. Please try again.' };
+  }
+
+  const blocked = resolvedAccountFailure(resolved.kind, resolved.kind === 'vendor' ? resolved.vendorId : undefined);
+  if (blocked) return blocked;
+
+  if (resolved.kind === 'reusable') {
+    const { error: updateError } = await supabase.auth.admin.updateUserById(resolved.userId, {
+      password,
+      email_confirm: true,
+      user_metadata: vendorAuthMetadata(values)
+    });
+    if (updateError) {
+      logVendorAdminFailure('auth.admin.updateUserById', resolved.userId, updateError);
+      return {
+        ok: false,
+        message: `The existing account could not be updated: ${dbErrorMessage(updateError, 'unknown error')}`
+      };
+    }
+
+    return provisionVendorAccount({
+      supabase,
+      adminUserId: adminUser.user.id,
+      userId: resolved.userId,
+      values,
+      password,
+      createdHere: false,
+      reusedExistingAccount: true,
+      step: 'vendor.create.reused_existing_user'
+    });
+  }
 
   const { data: created, error: createError } = await supabase.auth.admin.createUser({
     email: values.email,
-    password: values.password,
+    password,
     email_confirm: true,
-    user_metadata: {
-      full_name: values.ownerName,
-      phone: values.phone,
-      business_name: values.businessName
-    }
+    user_metadata: vendorAuthMetadata(values)
   });
 
   if (createError) {
     logVendorAdminFailure('auth.admin.createUser', values.email, createError);
     if (isEmailExistsError(createError)) {
-      return repairExistingVendorAccount(supabase, adminUser.user.id, values);
+      const retry = await resolveAccountByEmail(values.email);
+      if (retry.kind === 'vendor') {
+        return {
+          ok: false,
+          code: 'already_vendor',
+          vendorId: retry.vendorId,
+          message: 'This email is already a vendor.'
+        };
+      }
+      const retryBlocked = resolvedAccountFailure(retry.kind);
+      if (retryBlocked) return retryBlocked;
+      if (retry.kind === 'reusable') {
+        const { error: updateError } = await supabase.auth.admin.updateUserById(retry.userId, {
+          password,
+          email_confirm: true,
+          user_metadata: vendorAuthMetadata(values)
+        });
+        if (updateError) {
+          logVendorAdminFailure('auth.admin.updateUserById', retry.userId, updateError);
+          return {
+            ok: false,
+            message: `The existing account could not be updated: ${dbErrorMessage(updateError, 'unknown error')}`
+          };
+        }
+        return provisionVendorAccount({
+          supabase,
+          adminUserId: adminUser.user.id,
+          userId: retry.userId,
+          values,
+          password,
+          createdHere: false,
+          reusedExistingAccount: true,
+          step: 'vendor.create.reused_existing_user'
+        });
+      }
     }
     return { ok: false, message: friendlyAuthError(errorFieldValue(createError, 'message') ?? '') };
   }
@@ -578,90 +676,99 @@ export async function createVendorByAdminAction(input: unknown): Promise<AdminVe
     return { ok: false, message: 'The vendor account could not be created. Please try again.' };
   }
 
-  const rollback = async (step: string, error: unknown) => {
-    logVendorAdminFailure(step, user.id, error);
-    const { error: deleteError } = await supabase.auth.admin.deleteUser(user.id);
-    if (deleteError) logVendorAdminFailure('auth.admin.deleteUser_rollback', user.id, deleteError);
-  };
+  return provisionVendorAccount({
+    supabase,
+    adminUserId: adminUser.user.id,
+    userId: user.id,
+    values,
+    password,
+    createdHere: true,
+    reusedExistingAccount: false,
+    step: 'vendor.create'
+  });
+}
 
-  const { error: profileError } = await supabase
-    .from('profiles')
-    .upsert(
-      {
-        id: user.id,
-        role: 'vendor',
-        full_name: values.ownerName,
-        phone: values.phone
-      },
-      { onConflict: 'id' }
-    );
-
-  if (profileError) {
-    await rollback('vendor.create.profile.upsert', profileError);
-    return {
-      ok: false,
-      message: `Vendor profile could not be saved: ${dbErrorMessage(profileError, 'unknown error')}`
-    };
+export async function adminResetVendorPasswordAction(vendorId: string): Promise<AdminVendorPasswordResetResult> {
+  const adminUser = await requireAdmin();
+  const parsed = vendorIdSchema.safeParse({ vendorId });
+  if (!parsed.success) {
+    logVendorAdminFailure('validation.reset_password', vendorId, parsed.error);
+    return { ok: false, message: zodMessage(parsed.error) };
   }
 
-  const now = new Date().toISOString();
-  const { data: vendorRow, error: vendorError } = await supabase
+  const id = parsed.data.vendorId;
+  const supabase = createAdminClient();
+
+  const { data: vendor, error: vendorError } = await supabase
     .from('vendors')
-    .insert({
-      profile_id: user.id,
-      business_name: values.businessName,
-      owner_name: values.ownerName,
-      phone: values.phone,
-      email: values.email,
-      address: values.address ?? null,
-      city: values.city,
-      gst_no: values.gstNo ?? null,
-      documents: {},
-      approval_status: 'approved',
-      approved_at: now,
-      approved_by: adminUser.user.id
-    })
-    .select('id')
+    .select('id, profile_id, email')
+    .eq('id', id)
     .maybeSingle();
 
   if (vendorError) {
-    await rollback('vendor.create.vendors.insert', vendorError);
+    logVendorAdminFailure('vendors.select', id, vendorError);
+    return { ok: false, message: 'Could not load the vendor.' };
+  }
+  if (!vendor) {
+    logVendorAdminFailure('vendors.select', id, new Error('Vendor not found'));
+    return { ok: false, message: 'Vendor not found.' };
+  }
+
+  const password = generateTemporaryPassword();
+  const { error: updateError } = await supabase.auth.admin.updateUserById(vendor.profile_id, {
+    password,
+    email_confirm: true
+  });
+
+  if (updateError) {
+    logVendorAdminFailure('auth.admin.updateUserById', vendor.profile_id, updateError);
     return {
       ok: false,
-      message: `Vendor record could not be saved: ${dbErrorMessage(vendorError, 'unknown error')}`
+      message: `Password could not be reset: ${dbErrorMessage(updateError, 'unknown error')}`
     };
   }
-  if (!vendorRow) {
-    await rollback('vendor.create.vendors.insert', new Error('No vendor row was created'));
-    return { ok: false, message: 'Vendor record could not be saved: no row returned.' };
+
+  let email = vendor.email;
+  if (!email) {
+    const { data: authUser, error: authError } = await supabase.auth.admin.getUserById(vendor.profile_id);
+    if (authError) {
+      logVendorAdminFailure('auth.admin.getUserById', id, authError);
+    } else {
+      email = authUser.user?.email ?? null;
+    }
   }
 
   let auditWarning = false;
   try {
     await logAdminAction({
       adminId: adminUser.user.id,
-      action: 'create_vendor',
+      action: 'reset_vendor_password',
       entityType: 'vendor',
-      entityId: vendorRow.id,
-      changes: asJson({
-        email: values.email,
-        business_name: values.businessName,
-        owner_name: values.ownerName,
-        phone: values.phone,
-        city: values.city,
-        approved: true
-      })
+      entityId: id,
+      changes: asJson({ email })
     });
   } catch (error) {
     auditWarning = true;
-    logVendorAdminFailure('audit_logs.insert', vendorRow.id, error);
+    logVendorAdminFailure('audit_logs.insert', id, error);
   }
 
-  revalidatePath('/admin/vendors');
+  try {
+    revalidatePath(`/admin/vendors/${id}`);
+  } catch (error) {
+    console.error('[admin/vendors] post-commit failure', {
+      step: 'revalidatePath',
+      vendorId: id,
+      message: error instanceof Error ? error.message : String(error)
+    });
+  }
+
   return {
     ok: true,
-    message: withAuditWarning('Vendor created and approved.', auditWarning),
-    credentials: { email: values.email, password: values.password },
+    message: withAuditWarning(
+      'Temporary password generated. Share it with the vendor; it is shown only once.',
+      auditWarning
+    ),
+    credentials: { email: email ?? '', password },
     auditWarning
   };
 }
