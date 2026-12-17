@@ -136,6 +136,7 @@ type InsertAmbulanceResult = { ok: true; id: string } | { ok: false; message: st
 
 async function insertAmbulance(
   admin: AdminClient,
+  userId: string,
   vendorId: string,
   values: NewAmbulance | BulkAmbulance,
   documents: VendorAmbulanceDocuments,
@@ -164,6 +165,13 @@ async function insertAmbulance(
     .single();
 
   if (error || !data) {
+    logFleetFailure(
+      'ambulances.insert',
+      userId,
+      vendorId,
+      null,
+      error ?? new Error('No ambulance row was created')
+    );
     return {
       ok: false,
       message:
@@ -265,7 +273,7 @@ export async function createVendorAmbulanceAction(formData: FormData): Promise<V
     };
   }
 
-  const inserted = await insertAmbulance(admin, context.vendor.id, values, documents, location);
+  const inserted = await insertAmbulance(admin, context.user.id, context.vendor.id, values, documents, location);
 
   if (!inserted.ok) {
     await removeVendorFiles(admin, permitPath ? [rcPath, permitPath] : [rcPath]);
@@ -543,7 +551,7 @@ export async function bulkCreateVendorAmbulancesAction(
       continue;
     }
 
-    const inserted = await insertAmbulance(admin, context.vendor.id, row, {}, location);
+    const inserted = await insertAmbulance(admin, context.user.id, context.vendor.id, row, {}, location);
     if (inserted.ok) createdCount += 1;
     else failedRows.push(index + 1);
   }
@@ -641,8 +649,11 @@ export async function createVendorDriverLoginAction(formData: FormData): Promise
     );
 
   if (profileError) {
-    logFleetFailure('profiles.upsert', context.user.id, context.vendor.id, values.ambulanceId, profileError);
-    await admin.auth.admin.deleteUser(userId);
+    logFleetFailure('driver.login.profile.upsert', context.user.id, context.vendor.id, values.ambulanceId, profileError);
+    const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+    if (deleteError) {
+      logFleetFailure('auth.deleteUser_rollback', context.user.id, context.vendor.id, values.ambulanceId, deleteError);
+    }
     return { ok: false, message: 'Could not save the driver profile.' };
   }
 
@@ -658,7 +669,10 @@ export async function createVendorDriverLoginAction(formData: FormData): Promise
 
   if (ambulanceError) {
     logFleetFailure('ambulances.update.driver', context.user.id, context.vendor.id, values.ambulanceId, ambulanceError);
-    await admin.auth.admin.deleteUser(userId);
+    const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+    if (deleteError) {
+      logFleetFailure('auth.deleteUser_rollback', context.user.id, context.vendor.id, values.ambulanceId, deleteError);
+    }
     return { ok: false, message: 'Could not link the driver to this ambulance.' };
   }
 

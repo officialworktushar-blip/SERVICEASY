@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/toast';
+import { createClient } from '@/lib/supabase/client';
 import { loginSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
 
 type Mode = 'admin' | 'responder' | 'vendor' | 'customer';
@@ -15,6 +16,7 @@ type Mode = 'admin' | 'responder' | 'vendor' | 'customer';
 const loginResponseSchema = z.object({
   ok: z.boolean().optional(),
   error: z.string().optional(),
+  code: z.string().optional(),
   fieldErrors: z.record(z.string()).optional(),
   redirectTo: z.string().optional(),
   message: z.string().optional()
@@ -27,6 +29,8 @@ export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [showResend, setShowResend] = useState(false);
+  const [resending, setResending] = useState(false);
 
   const label =
     mode === 'admin'
@@ -41,6 +45,7 @@ export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
     event.preventDefault();
     setError(null);
     setFieldErrors({});
+    setShowResend(false);
 
     const parsed = loginSchema.safeParse({
       email,
@@ -69,6 +74,7 @@ export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
       if (!response.ok) {
         setError(data.error || 'Unable to sign in. Please try again.');
         setFieldErrors(data.fieldErrors || {});
+        setShowResend(data.code === 'email_not_confirmed');
         return;
       }
 
@@ -88,12 +94,59 @@ export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
     }
   }
 
+  async function handleResend() {
+    setResending(true);
+    try {
+      const supabase = createClient();
+      const { error: resendError } = await supabase.auth.resend({ type: 'signup', email });
+      if (resendError) {
+        toast({
+          title: 'Could not resend the email',
+          description: 'Please try again in a moment.',
+          variant: 'error'
+        });
+      } else {
+        toast({
+          title: 'Confirmation email sent',
+          description: 'Check your inbox for the confirmation link.',
+          variant: 'success'
+        });
+      }
+    } catch {
+      toast({
+        title: 'Could not resend the email',
+        description: 'Please try again in a moment.',
+        variant: 'error'
+      });
+    } finally {
+      setResending(false);
+    }
+  }
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
       {error && (
         <Alert variant="emergency">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
+      )}
+
+      {showResend && (
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={() => void handleResend()}
+          disabled={resending || submitting}
+        >
+          {resending ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" /> Sending…
+            </>
+          ) : (
+            'Resend confirmation email'
+          )}
+        </Button>
       )}
 
       <div className="space-y-2">

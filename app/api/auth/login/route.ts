@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
+import type { User } from '@supabase/supabase-js';
 import {
-  friendlyAuthError,
   getRoleRedirect,
   type AuthContext,
+  type AuthProfile,
   type AuthResponder,
   type AuthVendor
 } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
-import type { UserRole } from '@/lib/supabase/types';
+import type { ApprovalStatus, UserRole } from '@/lib/supabase/types';
 import { loginSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
 import { clientIp, rateLimit } from '@/src/lib/rateLimit';
 
@@ -81,6 +82,89 @@ function resolveRedirectTarget(
   return next;
 }
 
+type VendorRow = {
+  id: string;
+  approval_status: ApprovalStatus;
+  business_name: string;
+};
+
+function metadataString(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
+// A vendor profile can exist without its vendors row when an earlier signup
+// failed partway. The registration action stores the business details in the
+// auth user metadata, so the first successful sign-in repairs the row with
+// status 'pending' (never 'approved').
+async function trySelfHealVendorRow(
+  admin: ReturnType<typeof createAdminClient>,
+  user: User,
+  profile: AuthProfile
+): Promise<{ row: VendorRow | null; fatal: boolean }> {
+  const meta: Record<string, unknown> = user.user_metadata ?? {};
+  const businessName =
+    metadataString(meta.business_name) ??
+    metadataString(meta.owner_name) ??
+    metadataString(profile.full_name) ??
+    metadataString(user.email);
+  const ownerName =
+    metadataString(meta.owner_name) ??
+    metadataString(meta.full_name) ??
+    metadataString(profile.full_name) ??
+    'Vendor';
+  const phone =
+    metadataString(meta.phone) ?? metadataString(profile.phone) ?? metadataString(user.phone);
+  const city = metadataString(meta.city);
+  const address = metadataString(meta.address);
+
+  // vendors.business_name/owner_name/phone are NOT NULL with length checks, so
+  // refuse to heal when the metadata cannot produce a valid row.
+  if (
+    !businessName ||
+    businessName.length < 2 ||
+    businessName.length > 160 ||
+    !ownerName ||
+    ownerName.length < 2 ||
+    ownerName.length > 120 ||
+    !phone ||
+    phone.length < 10 ||
+    phone.length > 20
+  ) {
+    logLoginFailure('vendors.self_heal', user.id, new Error('Missing vendor details in auth metadata'));
+    return { row: null, fatal: false };
+  }
+
+  const { data: healed, error: healError } = await admin
+    .from('vendors')
+    .insert({
+      profile_id: user.id,
+      business_name: businessName,
+      owner_name: ownerName,
+      phone,
+      email: user.email ?? null,
+      address,
+      city,
+      gst_no: null,
+      documents: {},
+      approval_status: 'pending'
+    })
+    .select('id, approval_status, business_name')
+    .maybeSingle();
+
+  if (healError) {
+    logLoginFailure('vendors.self_heal.insert', user.id, healError);
+    return { row: null, fatal: true };
+  }
+  if (!healed) {
+    logLoginFailure('vendors.self_heal.insert', user.id, new Error('No vendor row was created'));
+    return { row: null, fatal: true };
+  }
+
+  return { row: healed, fatal: false };
+}
+
 function vendorStatusMessage(status: AuthVendor['approval_status']): string | null {
   switch (status) {
     case 'pending':
@@ -124,7 +208,18 @@ export async function POST(request: Request) {
 
   if (error) {
     logLoginFailure('auth.signInWithPassword', null, error);
-    return NextResponse.json({ error: friendlyAuthError(error.message) }, { status: 401 });
+    const code = typeof error.code === 'string' ? error.code : '';
+    const message = typeof error.message === 'string' ? error.message : '';
+    if (code === 'invalid_credentials' || /invalid login credentials/i.test(message)) {
+      return NextResponse.json({ error: 'Email or password is incorrect.' }, { status: 401 });
+    }
+    if (code === 'email_not_confirmed' || /email not confirmed/i.test(message)) {
+      return NextResponse.json(
+        { error: 'Please confirm your email first.', code: 'email_not_confirmed' },
+        { status: 401 }
+      );
+    }
+    return NextResponse.json({ error: 'Login failed, please try again.' }, { status: 401 });
   }
 
   const user = data.user;
@@ -226,7 +321,8 @@ export async function POST(request: Request) {
 
   let vendor: AuthVendor | null = null;
   if (expectedRole === 'vendor' || profile.role === 'vendor') {
-    const { data: vendorRow, error: vendorError } = await admin
+    let vendorRow: VendorRow | null = null;
+    const { data: vendorData, error: vendorError } = await admin
       .from('vendors')
       .select('id, approval_status, business_name')
       .eq('profile_id', userId)
@@ -239,6 +335,19 @@ export async function POST(request: Request) {
         { error: 'Unable to verify your account right now. Please try again.' },
         { status: 500 }
       );
+    }
+    vendorRow = vendorData;
+
+    if (!vendorRow && profile.role === 'vendor') {
+      const healed = await trySelfHealVendorRow(admin, user, profile);
+      if (healed.fatal) {
+        await signOutAfterFailure(supabase, userId);
+        return NextResponse.json(
+          { error: 'Unable to verify your account right now. Please try again.' },
+          { status: 500 }
+        );
+      }
+      vendorRow = healed.row;
     }
 
     if (!vendorRow && expectedRole === 'vendor') {

@@ -80,29 +80,59 @@ async function validateRelations(
   vendorId: string | null | undefined
 ) {
   const supabase = createClient();
-  const { data: category } = await supabase
+  const { data: category, error: categoryError } = await supabase
     .from('ambulance_categories')
     .select('id')
     .eq('id', categoryId)
     .maybeSingle();
+  if (categoryError) {
+    console.error('[admin/ambulances] relation check failed', {
+      step: 'ambulance_categories.select',
+      categoryId,
+      message: categoryError.message,
+      code: categoryError.code,
+      details: categoryError.details,
+      hint: categoryError.hint
+    });
+  }
   if (!category) return 'Selected category does not exist.';
 
   if (responderId) {
-    const { data: responder } = await supabase
+    const { data: responder, error: responderError } = await supabase
       .from('responders')
       .select('id')
       .eq('id', responderId)
       .eq('approval_status', 'approved')
       .maybeSingle();
+    if (responderError) {
+      console.error('[admin/ambulances] relation check failed', {
+        step: 'responders.select',
+        responderId,
+        message: responderError.message,
+        code: responderError.code,
+        details: responderError.details,
+        hint: responderError.hint
+      });
+    }
     if (!responder) return 'Selected driver is not an approved responder.';
   }
 
   if (vendorId) {
-    const { data: vendor } = await supabase
+    const { data: vendor, error: vendorError } = await supabase
       .from('vendors')
       .select('id')
       .eq('id', vendorId)
       .maybeSingle();
+    if (vendorError) {
+      console.error('[admin/ambulances] relation check failed', {
+        step: 'vendors.select',
+        vendorId,
+        message: vendorError.message,
+        code: vendorError.code,
+        details: vendorError.details,
+        hint: vendorError.hint
+      });
+    }
     if (!vendor) return 'Selected vendor does not exist.';
   }
 
@@ -137,6 +167,11 @@ export async function createAmbulanceAction(formData: FormData): Promise<Ambulan
     .single();
 
   if (error || !data) {
+    logAmbulanceAdminFailure(
+      'ambulances.insert',
+      values.vehicleNumber,
+      error ?? new Error('No ambulance row was created')
+    );
     return {
       ok: false,
       error: error?.code === '23505' ? 'That vehicle number is already registered.' : 'Could not add the ambulance.'
