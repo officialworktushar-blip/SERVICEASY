@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { User } from '@supabase/supabase-js';
+import { z } from 'zod';
 import {
   getRoleRedirect,
   type AuthContext,
@@ -10,6 +11,12 @@ import {
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import type { ApprovalStatus, UserRole } from '@/lib/supabase/types';
+import { userRoleValues } from '@/lib/enums';
+import {
+  buildLoginFailure,
+  buildLoginSuccess,
+  isSafeRelativePath
+} from '@/lib/auth/login-contract';
 import { loginSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
 import { clientIp, rateLimit } from '@/src/lib/rateLimit';
 
@@ -29,6 +36,22 @@ function loginPortal(role: UserRole | undefined): string {
   if (role === 'responder') return 'driver';
   if (role === 'vendor') return 'vendor';
   return 'customer';
+}
+
+const loginDiagnosticsSchema = z.object({
+  email: z.string().optional(),
+  role: z.enum(userRoleValues).optional()
+});
+
+function diagnosticsFromPayload(payload: unknown): LoginDiagnostics {
+  const isObject = payload !== null && typeof payload === 'object';
+  const partial = loginDiagnosticsSchema.safeParse(isObject ? payload : {});
+  const email = partial.success ? partial.data.email : undefined;
+  const role = partial.success ? partial.data.role : undefined;
+  return {
+    portal: isObject ? loginPortal(role) : 'unknown',
+    maskedEmail: email ? maskEmail(email) : '***'
+  };
 }
 
 function logLoginFailure(
@@ -79,19 +102,21 @@ function resolveRedirectTarget(
   next: string | undefined,
   roleRedirect: string,
   expectedRole: UserRole | undefined,
-  userId: string
+  userId: string,
+  diagnostics: LoginDiagnostics
 ) {
   const fallback = (reason: string) => {
     console.error('[auth/login] redirect fallback', {
       step: 'redirect.resolve',
       userId,
-      reason
+      reason,
+      ...diagnostics
     });
     return roleRedirect;
   };
 
   if (!next) return roleRedirect;
-  if (next === '/' || !next.startsWith('/') || next.startsWith('//')) return fallback('unsafe_next');
+  if (!isSafeRelativePath(next)) return fallback('unsafe_next');
   if (expectedRole === 'admin' && !next.startsWith('/admin')) return fallback('next_outside_admin');
   if (expectedRole === 'responder' && !next.startsWith('/responder')) return fallback('next_outside_responder');
   if (expectedRole === 'vendor' && !next.startsWith('/vendor')) return fallback('next_outside_vendor');
@@ -217,25 +242,44 @@ function vendorStatusMessage(status: AuthVendor['approval_status']): string | nu
 }
 
 export async function POST(request: Request) {
+  let payload: unknown = null;
+  try {
+    payload = await request.json();
+  } catch {
+    payload = null;
+  }
+
+  const earlyDiagnostics = diagnosticsFromPayload(payload);
+
   const rate = await rateLimit(`auth:login:${clientIp(request)}`, 10, 600);
   if (!rate.allowed) {
+    logLoginFailure('rate.limit', null, new Error('Too many sign-in attempts'), earlyDiagnostics);
     return NextResponse.json(
-      { error: 'Too many sign-in attempts. Please wait a few minutes.' },
+      buildLoginFailure({
+        error: 'Too many sign-in attempts. Please wait a few minutes.',
+        code: 'rate_limited'
+      }),
       { status: 429, headers: { 'Retry-After': String(rate.retryAfterSeconds) } }
     );
   }
 
-  let payload: unknown;
-  try {
-    payload = await request.json();
-  } catch {
-    return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
+  if (payload === null) {
+    logLoginFailure('request.json', null, new Error('Request body is not valid JSON'), earlyDiagnostics);
+    return NextResponse.json(
+      buildLoginFailure({ error: 'Invalid request.', code: 'invalid_request' }),
+      { status: 400 }
+    );
   }
 
   const parsed = loginSchema.safeParse(payload);
   if (!parsed.success) {
+    logLoginFailure('request.validate', null, parsed.error, earlyDiagnostics);
     return NextResponse.json(
-      { error: zodMessage(parsed.error), fieldErrors: zodFieldErrors(parsed.error) },
+      buildLoginFailure({
+        error: zodMessage(parsed.error),
+        code: 'validation_failed',
+        fieldErrors: zodFieldErrors(parsed.error)
+      }),
       { status: 400 }
     );
   }
@@ -250,22 +294,37 @@ export async function POST(request: Request) {
     const code = typeof error.code === 'string' ? error.code : '';
     const message = typeof error.message === 'string' ? error.message : '';
     if (code === 'invalid_credentials' || /invalid login credentials/i.test(message)) {
-      return NextResponse.json({ error: 'Email or password is incorrect.' }, { status: 401 });
+      return NextResponse.json(
+        buildLoginFailure({
+          error: 'Email or password is incorrect.',
+          code: 'invalid_credentials'
+        }),
+        { status: 400 }
+      );
     }
     if (code === 'email_not_confirmed' || /email not confirmed/i.test(message)) {
       return NextResponse.json(
-        { error: 'Please confirm your email first.', code: 'email_not_confirmed' },
-        { status: 401 }
+        buildLoginFailure({
+          error: 'Please confirm your email first.',
+          code: 'email_not_confirmed'
+        }),
+        { status: 400 }
       );
     }
-    return NextResponse.json({ error: 'Login failed, please try again.' }, { status: 401 });
+    return NextResponse.json(
+      buildLoginFailure({ error: 'Login failed, please try again.', code: 'login_failed' }),
+      { status: 500 }
+    );
   }
 
   const user = data.user;
   if (!user?.id) {
     logLoginFailure('auth.signInWithPassword', null, new Error('Password sign-in returned no user id'), diagnostics);
     await signOutAfterFailure(supabase, null, diagnostics);
-    return NextResponse.json({ error: 'Unable to sign in. Please try again.' }, { status: 500 });
+    return NextResponse.json(
+      buildLoginFailure({ error: 'Unable to sign in. Please try again.', code: 'no_user' }),
+      { status: 500 }
+    );
   }
 
   const userId = user.id;
@@ -277,7 +336,10 @@ export async function POST(request: Request) {
     logLoginFailure('admin.createClient', userId, error, diagnostics);
     await signOutAfterFailure(supabase, userId, diagnostics);
     return NextResponse.json(
-      { error: 'Unable to verify your account right now. Please try again.' },
+      buildLoginFailure({
+        error: 'Unable to verify your account right now. Please try again.',
+        code: 'verification_failed'
+      }),
       { status: 500 }
     );
   }
@@ -292,7 +354,10 @@ export async function POST(request: Request) {
     logLoginFailure('profiles.select', userId, profileError, diagnostics);
     await signOutAfterFailure(supabase, userId, diagnostics);
     return NextResponse.json(
-      { error: 'Unable to verify your account right now. Please try again.' },
+      buildLoginFailure({
+        error: 'Unable to verify your account right now. Please try again.',
+        code: 'verification_failed'
+      }),
       { status: 500 }
     );
   }
@@ -301,7 +366,10 @@ export async function POST(request: Request) {
     logLoginFailure('profiles.select', userId, new Error('No profile row found for authenticated user'), diagnostics);
     await signOutAfterFailure(supabase, userId, diagnostics);
     return NextResponse.json(
-      { error: 'Your account profile is missing. Please contact support.' },
+      buildLoginFailure({
+        error: 'Your account profile is missing. Please contact support.',
+        code: 'profile_missing'
+      }),
       { status: 403 }
     );
   }
@@ -329,7 +397,13 @@ export async function POST(request: Request) {
           : expectedRole === 'vendor'
             ? 'vendor'
             : 'customer';
-    return NextResponse.json({ error: `This account does not have ${label} access.` }, { status: 403 });
+    return NextResponse.json(
+      buildLoginFailure({
+        error: `This account does not have ${label} access.`,
+        code: 'role_mismatch'
+      }),
+      { status: 403 }
+    );
   }
 
   let responder: AuthResponder | null = null;
@@ -344,7 +418,10 @@ export async function POST(request: Request) {
       logLoginFailure('responders.select', userId, responderError, diagnostics);
       await signOutAfterFailure(supabase, userId, diagnostics);
       return NextResponse.json(
-        { error: 'Unable to verify your account right now. Please try again.' },
+        buildLoginFailure({
+          error: 'Unable to verify your account right now. Please try again.',
+          code: 'verification_failed'
+        }),
         { status: 500 }
       );
     }
@@ -353,7 +430,10 @@ export async function POST(request: Request) {
       logLoginFailure('responders.select', userId, new Error('No responder row found for authenticated responder'), diagnostics);
       await signOutAfterFailure(supabase, userId, diagnostics);
       return NextResponse.json(
-        { error: 'Your responder details are missing. Please contact support.' },
+        buildLoginFailure({
+          error: 'Your responder details are missing. Please contact support.',
+          code: 'responder_profile_missing'
+        }),
         { status: 403 }
       );
     }
@@ -380,7 +460,10 @@ export async function POST(request: Request) {
       logLoginFailure('vendors.select', userId, vendorError, diagnostics);
       await signOutAfterFailure(supabase, userId, diagnostics);
       return NextResponse.json(
-        { error: 'Unable to verify your account right now. Please try again.' },
+        buildLoginFailure({
+          error: 'Unable to verify your account right now. Please try again.',
+          code: 'verification_failed'
+        }),
         { status: 500 }
       );
     }
@@ -391,7 +474,10 @@ export async function POST(request: Request) {
       if (healed.fatal) {
         await signOutAfterFailure(supabase, userId, diagnostics);
         return NextResponse.json(
-          { error: 'Unable to verify your account right now. Please try again.' },
+          buildLoginFailure({
+            error: 'Unable to verify your account right now. Please try again.',
+            code: 'verification_failed'
+          }),
           { status: 500 }
         );
       }
@@ -402,7 +488,10 @@ export async function POST(request: Request) {
       logLoginFailure('vendors.select', userId, new Error('No vendor row found for authenticated vendor'), diagnostics);
       await signOutAfterFailure(supabase, userId, diagnostics);
       return NextResponse.json(
-        { error: 'Your vendor details are missing. Please contact support.' },
+        buildLoginFailure({
+          error: 'Your vendor details are missing. Please contact support.',
+          code: 'vendor_profile_missing'
+        }),
         { status: 403 }
       );
     }
@@ -424,8 +513,8 @@ export async function POST(request: Request) {
   };
 
   const roleRedirect = getRoleRedirect(context);
-  const redirectTo = resolveRedirectTarget(next, roleRedirect, expectedRole, userId);
+  const redirectTo = resolveRedirectTarget(next, roleRedirect, expectedRole, userId, diagnostics);
   const message = expectedRole === 'vendor' && vendor ? vendorStatusMessage(vendor.approval_status) : null;
 
-  return NextResponse.json({ ok: true, redirectTo, message });
+  return NextResponse.json(buildLoginSuccess(redirectTo, message ?? undefined));
 }

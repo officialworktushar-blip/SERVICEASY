@@ -1,26 +1,22 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { z } from 'zod';
 import { Loader2 } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/toast';
+import {
+  defaultRedirectForPortal,
+  loginFailureSchema,
+  loginSuccessSchema,
+  type LoginPortal
+} from '@/lib/auth/login-contract';
 import { createClient } from '@/lib/supabase/client';
 import { loginSchema, zodFieldErrors, zodMessage } from '@/lib/validation';
 
 type Mode = 'admin' | 'responder' | 'vendor' | 'customer';
-
-const loginResponseSchema = z.object({
-  ok: z.boolean().optional(),
-  error: z.string().optional(),
-  code: z.string().optional(),
-  fieldErrors: z.record(z.string()).optional(),
-  redirectTo: z.string().optional(),
-  message: z.string().optional()
-});
 
 export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
   const { toast } = useToast();
@@ -67,26 +63,41 @@ export function LoginForm({ mode, next }: { mode: Mode; next?: string }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(parsed.data)
       });
-      const payload: unknown = await response.json().catch(() => ({}));
-      const responseParsed = loginResponseSchema.safeParse(payload);
-      const data: z.infer<typeof loginResponseSchema> = responseParsed.success ? responseParsed.data : {};
+      const payload: unknown = await response.json().catch(() => null);
+      const portal: LoginPortal = mode === 'responder' ? 'driver' : mode;
 
-      if (!response.ok) {
-        setError(data.error || 'Unable to sign in. Please try again.');
-        setFieldErrors(data.fieldErrors || {});
-        setShowResend(data.code === 'email_not_confirmed');
+      if (response.ok) {
+        const success = loginSuccessSchema.safeParse(payload);
+        if (success.success) {
+          const { redirectTo, message } = success.data;
+          if (message) {
+            toast({ title: 'Signed in', description: message, variant: 'default' });
+          }
+          window.location.assign(redirectTo);
+          return;
+        }
+
+        const keys = payload !== null && typeof payload === 'object' ? Object.keys(payload) : [];
+        console.warn('[auth/login] successful response did not match the login contract', {
+          status: response.status,
+          keys
+        });
+        window.location.assign(defaultRedirectForPortal(portal));
         return;
       }
 
-      if (!data.redirectTo) {
-        setError('Unable to complete sign in. Please try again.');
-        return;
+      const failure = loginFailureSchema.safeParse(payload);
+      const data = failure.success ? failure.data : null;
+      setError(data?.error || 'Login failed, please try again');
+      if (data?.fieldErrors) {
+        const nextFieldErrors: Record<string, string> = {};
+        for (const [key, messages] of Object.entries(data.fieldErrors)) {
+          const first = messages[0];
+          if (first) nextFieldErrors[key] = first;
+        }
+        setFieldErrors(nextFieldErrors);
       }
-
-      if (data.message) {
-        toast({ title: 'Signed in', description: data.message, variant: 'default' });
-      }
-      window.location.assign(data.redirectTo);
+      setShowResend(data?.code === 'email_not_confirmed');
     } catch {
       setError('Unable to reach the server. Check your connection and try again.');
     } finally {
