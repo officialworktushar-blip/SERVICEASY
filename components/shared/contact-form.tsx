@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { emailSchema } from '@/lib/validation';
 
 const contactSchema = z.object({
   name: z.string().trim().min(2, 'Enter your full name').max(80, 'Keep the name under 80 characters'),
@@ -15,7 +16,7 @@ const contactSchema = z.object({
     .string()
     .trim()
     .regex(/^(?:\+?91)?[6-9]\d{9}$/, 'Enter a valid Indian mobile number'),
-  email: z.string().trim().email('Enter a valid email address'),
+  email: emailSchema,
   message: z
     .string()
     .trim()

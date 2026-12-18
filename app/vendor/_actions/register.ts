@@ -2,7 +2,7 @@
 
 import { randomBytes } from 'node:crypto';
 import type { VendorRegisterResult } from '@/lib/action-result';
-import { friendlyAuthError } from '@/lib/auth';
+import { mapAuthError } from '@/lib/auth/auth-errors';
 import { errorFieldValue } from '@/lib/error-fields';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
@@ -95,17 +95,13 @@ export async function registerVendorAction(input: {
 
   if (error) {
     logRegistrationFailure('auth.signUp', null, error);
-    const code = errorFieldValue(error, 'code');
-    if (code === 'user_already_exists') {
-      return {
-        ok: false,
-        message: 'This email is already registered. Please log in, or use Forgot password.',
-        error: 'This email is already registered. Please log in, or use Forgot password.'
-      };
-    }
-    const reference = newReference();
-    const message = `${friendlyAuthError(error.message)} Reference: ${reference}`;
-    return { ok: false, message, error: message };
+    const mapped = mapAuthError(error);
+    return {
+      ok: false,
+      message: mapped.message,
+      error: mapped.message,
+      ...(mapped.field ? { fieldErrors: { [mapped.field]: mapped.message } } : {})
+    };
   }
 
   const user = data.user;

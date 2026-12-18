@@ -8,6 +8,7 @@ import type {
   VendorDriverLoginResult
 } from '@/lib/action-result';
 import { requireVendor } from '@/lib/auth';
+import { mapAuthError } from '@/lib/auth/auth-errors';
 import { errorFieldValue } from '@/lib/error-fields';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { toJson } from '@/lib/utils';
@@ -628,11 +629,16 @@ export async function createVendorDriverLoginAction(formData: FormData): Promise
 
   if (createError || !createdUser.user) {
     logFleetFailure('auth.createUser', context.user.id, context.vendor.id, values.ambulanceId, createError ?? 'No user returned');
-    const code = errorFieldValue(createError, 'code');
-    return {
-      ok: false,
-      message: code === 'email_exists' ? 'An account with this email already exists.' : 'Could not create the driver login.'
-    };
+    if (createError) {
+      const mapped = mapAuthError(createError);
+      return {
+        ok: false,
+        message: mapped.message,
+        error: mapped.message,
+        ...(mapped.field ? { fieldErrors: { [mapped.field]: mapped.message } } : {})
+      };
+    }
+    return { ok: false, message: 'Could not create the driver login.' };
   }
 
   const userId = createdUser.user.id;

@@ -86,6 +86,8 @@ export type VendorBookingView = {
   completedAt: string | null;
 };
 
+export type VendorDetailSection = 'ambulances' | 'bookings' | 'earnings' | 'documents';
+
 export type VendorDetailData = {
   id: string;
   businessName: string;
@@ -109,6 +111,9 @@ export type VendorDetailData = {
     totalBookings: number;
     completedTrips: number;
   };
+  // Step label for each extra section that failed to load; the core vendor
+  // data always renders and each failed section shows an inline warning.
+  sectionErrors?: Partial<Record<VendorDetailSection, string>>;
 };
 
 type ModerationAction = 'approve' | 'reject' | 'suspend' | 'reactivate';
@@ -119,6 +124,16 @@ type ReasonDialog =
 
 function formatDate(value: string | null) {
   return value ? new Date(value).toLocaleString() : 'Never';
+}
+
+function SectionLoadWarning({ section, step }: { section: string; step: string }) {
+  return (
+    <Alert variant="emergency" className="mb-3">
+      <AlertDescription>
+        This section could not be loaded ({section}). Step: {step}
+      </AlertDescription>
+    </Alert>
+  );
 }
 
 function verificationVariant(status: ApprovalStatus): 'success' | 'warning' | 'secondary' | 'emergency' {
@@ -451,6 +466,9 @@ export function VendorDetail({ data }: { data: VendorDetailData }) {
             </div>
           </CardHeader>
           <CardContent>
+            {data.sectionErrors?.documents && (
+              <SectionLoadWarning section="documents" step={data.sectionErrors.documents} />
+            )}
             <p className="mb-3 text-xs text-navy-400">
               Private files open through a one-hour signed link.
             </p>
@@ -554,6 +572,9 @@ export function VendorDetail({ data }: { data: VendorDetailData }) {
           <CardDescription>Ambulances registered under this vendor.</CardDescription>
         </CardHeader>
         <CardContent>
+          {data.sectionErrors?.ambulances && (
+            <SectionLoadWarning section="fleet" step={data.sectionErrors.ambulances} />
+          )}
           {data.ambulances.length === 0 ? (
             <p className="text-sm text-navy-400">No ambulances registered yet.</p>
           ) : (
@@ -612,6 +633,9 @@ export function VendorDetail({ data }: { data: VendorDetailData }) {
             <CardDescription>Trips assigned to this vendor.</CardDescription>
           </CardHeader>
           <CardContent>
+            {data.sectionErrors?.bookings && (
+              <SectionLoadWarning section="bookings" step={data.sectionErrors.bookings} />
+            )}
             {data.bookings.length === 0 ? (
               <p className="text-sm text-navy-400">No bookings assigned yet.</p>
             ) : (
@@ -663,6 +687,9 @@ export function VendorDetail({ data }: { data: VendorDetailData }) {
             <CardDescription>Paid bookings handled by this vendor.</CardDescription>
           </CardHeader>
           <CardContent>
+            {data.sectionErrors?.earnings && (
+              <SectionLoadWarning section="earnings" step={data.sectionErrors.earnings} />
+            )}
             <dl className="space-y-4 text-sm">
               <div className="flex items-center justify-between gap-4">
                 <dt className="text-navy-400">Total bookings</dt>

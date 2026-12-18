@@ -12,6 +12,7 @@ import {
   type VendorActionResult
 } from '@/app/admin/vendors/actions';
 import { ErrorState, PageHeader } from '@/components/shared/state';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -72,10 +73,12 @@ function isTab(value: string): value is VendorTab {
 export function VendorsManager({
   vendors,
   error,
+  warning,
   initialStatus = 'all'
 }: {
   vendors: VendorListItem[];
   error?: string | null;
+  warning?: string | null;
   initialStatus?: VendorTab;
 }) {
   const router = useRouter();
@@ -314,6 +317,11 @@ export function VendorsManager({
           </Button>
         }
       />
+      {warning && !error && (
+        <Alert variant="emergency">
+          <AlertDescription>{warning}</AlertDescription>
+        </Alert>
+      )}
       {error ? (
         <ErrorState title="Could not load vendors" description={error} />
       ) : (

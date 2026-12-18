@@ -59,14 +59,34 @@ export default async function AdminVendorsPage({
       : Promise.resolve({ data: [], error: null })
   ]);
 
+  // The vendors list itself is the core query; profiles, ambulance counts and
+  // auth emails are extras. A failed extra degrades to a warning, not a
+  // full-page error.
+  const sectionWarnings: string[] = [];
   if (profilesResult.error) {
-    console.error('[admin/vendors] failed to load profiles', profilesResult.error);
-    return <VendorsManager vendors={[]} error={errorText(profilesResult.error)} />;
+    console.error('[admin/vendors] failed to load profiles', {
+      step: 'profiles.select',
+      message: profilesResult.error.message,
+      code: profilesResult.error.code,
+      details: profilesResult.error.details,
+      hint: profilesResult.error.hint
+    });
+    sectionWarnings.push('profiles.select');
   }
   if (ambulancesResult.error) {
-    console.error('[admin/vendors] failed to load ambulances', ambulancesResult.error);
-    return <VendorsManager vendors={[]} error={errorText(ambulancesResult.error)} />;
+    console.error('[admin/vendors] failed to load ambulances', {
+      step: 'ambulances.select',
+      message: ambulancesResult.error.message,
+      code: ambulancesResult.error.code,
+      details: ambulancesResult.error.details,
+      hint: ambulancesResult.error.hint
+    });
+    sectionWarnings.push('ambulances.select');
   }
+  const warning =
+    sectionWarnings.length > 0
+      ? `Some sections could not be loaded: ${sectionWarnings.join(', ')}. Check Vercel Logs for details.`
+      : null;
 
   const ambulanceCounts = new Map<string, number>();
   for (const row of ambulancesResult.data ?? []) {
@@ -103,5 +123,11 @@ export default async function AdminVendorsPage({
     };
   });
 
-  return <VendorsManager vendors={vendors} initialStatus={initialStatus} />;
+  return (
+    <VendorsManager
+      vendors={vendors}
+      initialStatus={initialStatus}
+      warning={warning}
+    />
+  );
 }

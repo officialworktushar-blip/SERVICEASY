@@ -3,9 +3,10 @@
 import { z } from 'zod';
 import { publicEnv } from '@/lib/env';
 import { createClient } from '@/lib/supabase/server';
+import { emailSchema } from '@/lib/validation';
 
 const forgotPasswordSchema = z.object({
-  email: z.string().trim().min(1, 'Enter your email address').email('Enter a valid email address'),
+  email: emailSchema,
   portal: z.enum(['admin', 'vendor', 'driver']).optional()
 });
 

@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { logAdminAction, withAuditWarning } from '@/lib/audit';
 import { logVendorAdminFailure } from '@/lib/admin/vendors';
 import { resolveAccountByEmail } from '@/lib/admin/resolve-account';
-import { friendlyAuthError, requireAdmin } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
+import { mapAuthError } from '@/lib/auth/auth-errors';
 import { generateTemporaryPassword } from '@/lib/temp-password';
 import { errorFieldValue } from '@/lib/error-fields';
 import type { ApprovalStatus } from '@/lib/enums';
@@ -667,7 +668,7 @@ export async function createVendorByAdminAction(input: unknown): Promise<AdminVe
         });
       }
     }
-    return { ok: false, message: friendlyAuthError(errorFieldValue(createError, 'message') ?? '') };
+    return { ok: false, message: mapAuthError(createError).message };
   }
 
   const user = created.user;

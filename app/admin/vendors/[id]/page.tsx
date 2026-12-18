@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   VendorDetail,
   type VendorDetailData,
+  type VendorDetailSection,
   type VendorDocumentView
 } from '@/components/admin/vendor-detail';
 import { ErrorState, PageHeader } from '@/components/shared/state';
@@ -21,16 +22,34 @@ export const dynamic = 'force-dynamic';
 
 const uuidSchema = z.string().uuid();
 
-function DatabaseErrorCard() {
+function DatabaseErrorCard({ step, code }: { step?: string; code?: string | null }) {
+  const detail = [step ? `Step: ${step}` : null, code ? `code ${code}` : null]
+    .filter(Boolean)
+    .join(', ');
   return (
     <div className="space-y-5">
       <PageHeader title="Vendor detail" description="Review and moderate a vendor application." />
       <ErrorState
-        title="Could not load vendor"
-        description="The database could not be reached. Check Vercel Logs for the exact error, then retry."
+        title="Could not load vendor data"
+        description={
+          detail
+            ? `The vendor record could not be loaded. ${detail}. Check Vercel Logs for the exact error, then retry.`
+            : 'The vendor record could not be loaded. Check Vercel Logs for the exact error, then retry.'
+        }
       />
     </div>
   );
+}
+
+function logSectionFailure(step: string, id: string, error: { message: string; code?: string; details?: string | null; hint?: string | null }) {
+  console.error('[admin/vendors/[id]] failure', {
+    step,
+    id,
+    message: error.message,
+    code: error.code ?? null,
+    details: error.details ?? null,
+    hint: error.hint ?? null
+  });
 }
 
 export default async function AdminVendorDetailPage({ params }: { params: { id: string } }) {
@@ -43,21 +62,25 @@ export default async function AdminVendorDetailPage({ params }: { params: { id: 
   const loaded = await getVendorById(id);
   if (!loaded.ok) {
     if (loaded.reason === 'not_found') notFound();
-    return <DatabaseErrorCard />;
+    return <DatabaseErrorCard step={loaded.step} code={loaded.code} />;
   }
 
   const { vendor, profile, email, ambulances } = loaded.data;
+  const fleetRows = ambulances ?? [];
 
   let admin: ReturnType<typeof createAdminClient>;
   try {
     admin = createAdminClient();
   } catch (error) {
     logVendorAdminFailure('admin.createClient', id, error);
-    return <DatabaseErrorCard />;
+    return <DatabaseErrorCard step="admin.createClient" />;
   }
 
+  const sectionErrors: Partial<Record<VendorDetailSection, string>> = {};
+  if (ambulances === null) sectionErrors.ambulances = 'ambulances.select';
+
   const categoryIds = [
-    ...new Set(ambulances.map((row) => row.category_id).filter((value): value is string => Boolean(value)))
+    ...new Set(fleetRows.map((row) => row.category_id).filter((value): value is string => Boolean(value)))
   ];
   const bookingIdsBase = admin
     .from('bookings')
@@ -74,22 +97,15 @@ export default async function AdminVendorDetailPage({ params }: { params: { id: 
   ]);
 
   if (categoriesResult.error) {
-    console.error('[admin/vendors/[id]] failed to load categories', {
-      id,
-      message: categoriesResult.error.message,
-      code: categoriesResult.error.code,
-      details: categoriesResult.error.details,
-      hint: categoriesResult.error.hint
-    });
+    logSectionFailure('ambulance_categories.select', id, categoriesResult.error);
+    sectionErrors.ambulances ??= 'ambulance_categories.select';
   }
   if (bookingsResult.error) {
-    console.error('[admin/vendors/[id]] failed to load bookings', {
-      id,
-      message: bookingsResult.error.message,
-      code: bookingsResult.error.code,
-      details: bookingsResult.error.details,
-      hint: bookingsResult.error.hint
-    });
+    logSectionFailure('bookings.select', id, bookingsResult.error);
+    sectionErrors.bookings = 'bookings.select';
+    // Earnings counts are derived from the bookings list, so they are
+    // unreliable when the bookings query failed.
+    sectionErrors.earnings = 'bookings.select';
   }
 
   const categoryMap = new Map((categoriesResult.data ?? []).map((row) => [row.id, row.name]));
@@ -104,13 +120,8 @@ export default async function AdminVendorDetailPage({ params }: { params: { id: 
     : { data: [], error: null };
 
   if (paymentsResult.error) {
-    console.error('[admin/vendors/[id]] failed to load payments', {
-      id,
-      message: paymentsResult.error.message,
-      code: paymentsResult.error.code,
-      details: paymentsResult.error.details,
-      hint: paymentsResult.error.hint
-    });
+    logSectionFailure('payments.select', id, paymentsResult.error);
+    sectionErrors.earnings = 'payments.select';
   }
 
   const paidStatuses = new Set(['paid', 'partially_refunded', 'refunded']);
@@ -121,6 +132,7 @@ export default async function AdminVendorDetailPage({ params }: { params: { id: 
 
   const documents = parseVendorDocuments(vendor.documents);
   const documentViews: VendorDocumentView[] = [];
+  let documentSectionFailed = false;
 
   for (const type of vendorDocumentTypes) {
     const required = type === 'identity_proof';
@@ -133,7 +145,10 @@ export default async function AdminVendorDetailPage({ params }: { params: { id: 
         .from('responder-documents')
         .createSignedUrl(meta.path, 60 * 60);
 
-      if (signedError) logVendorAdminFailure(`storage.createSignedUrl.${type}`, id, signedError);
+      if (signedError) {
+        logVendorAdminFailure(`storage.createSignedUrl.${type}`, id, signedError);
+        documentSectionFailed = true;
+      }
       url = signed?.signedUrl ?? null;
     }
 
@@ -151,6 +166,8 @@ export default async function AdminVendorDetailPage({ params }: { params: { id: 
     });
   }
 
+  if (documentSectionFailed) sectionErrors.documents = 'storage.createSignedUrl';
+
   const data: VendorDetailData = {
     id: vendor.id,
     businessName: vendor.business_name,
@@ -167,7 +184,7 @@ export default async function AdminVendorDetailPage({ params }: { params: { id: 
     requiredDocsTotal: 1,
     documents: documentViews,
     documentsSummary: `${vendorDocumentTypes.filter((type) => documents[type]).length}/${vendorDocumentTypes.length} uploaded`,
-    ambulances: ambulances.map((row) => ({
+    ambulances: fleetRows.map((row) => ({
       id: row.id,
       vehicleNumber: row.vehicle_number,
       model: row.model,
@@ -192,7 +209,8 @@ export default async function AdminVendorDetailPage({ params }: { params: { id: 
       totalPaid,
       totalBookings: bookings.length,
       completedTrips: bookings.filter((row) => row.status === 'completed').length
-    }
+    },
+    sectionErrors
   };
 
   return <VendorDetail data={data} />;

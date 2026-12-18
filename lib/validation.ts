@@ -22,6 +22,17 @@ export const phoneSchema = z
   .trim()
   .regex(/^\+?[0-9]{10,15}$/, 'Enter a valid phone number');
 
+// Shared email rule: trimmed, lowercased, requires a dot and a TLD of at
+// least two letters so values like "me@gm" are rejected before reaching
+// Supabase auth.
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, 'Enter your email address')
+  .max(254, 'Email address is too long')
+  .regex(/^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/, 'Enter a valid email address');
+
 const hospitalPhoneSchema = z
   .string()
   .trim()
@@ -475,11 +486,7 @@ export const razorpayWebhookSchema = z.union([
 ]);
 
 export const loginSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .min(1, 'Enter your email address')
-    .email('Enter a valid email address'),
+  email: emailSchema,
   password: z.string().min(1, 'Enter your password'),
   role: z.enum(userRoleValues).optional(),
   next: z.string().optional()
@@ -492,11 +499,7 @@ export const responderRegisterSchema = z.object({
     .min(2, 'Enter your full name')
     .max(80, 'Name is too long'),
   phone: phoneSchema,
-  email: z
-    .string()
-    .trim()
-    .min(1, 'Enter your email address')
-    .email('Enter a valid email address'),
+  email: emailSchema,
   password: z
     .string()
     .min(8, 'Use at least 8 characters for your password')
@@ -549,7 +552,7 @@ export const vendorRegisterSchema = z.object({
   businessName: z.string().trim().min(2, 'Enter your business name').max(160, 'Business name is too long'),
   ownerName: z.string().trim().min(2, 'Enter the owner name').max(120, 'Owner name is too long'),
   phone: indianPhoneSchema,
-  email: z.string().trim().min(1, 'Enter your email address').email('Enter a valid email address'),
+  email: emailSchema,
   password: z.string().min(8, 'Use at least 8 characters for your password').max(72, 'Password is too long'),
   city: z.string().trim().min(2, 'Enter your city').max(80, 'City is too long'),
   address: z.string().trim().min(5, 'Enter your business address').max(300, 'Address is too long'),
@@ -566,7 +569,7 @@ export const vendorProfileUpdateSchema = z.object({
   businessName: z.string().trim().min(2, 'Enter your business name').max(160, 'Business name is too long'),
   ownerName: z.string().trim().min(2, 'Enter the owner name').max(120, 'Owner name is too long'),
   phone: indianPhoneSchema,
-  email: z.string().trim().min(1, 'Enter your email address').email('Enter a valid email address'),
+  email: emailSchema,
   city: z.string().trim().min(2, 'Enter your city').max(80, 'City is too long'),
   address: z.string().trim().min(5, 'Enter your business address').max(300, 'Address is too long'),
   gstNo: vendorGstSchema,
@@ -637,7 +640,7 @@ export const adminVendorCreateSchema = z.object({
   businessName: z.string().trim().min(2, 'Enter the business name').max(160, 'Business name is too long'),
   ownerName: z.string().trim().min(2, 'Enter the owner name').max(120, 'Owner name is too long'),
   phone: indianPhoneSchema,
-  email: z.string().trim().min(1, 'Enter the email address').email('Enter a valid email address'),
+  email: emailSchema,
   password: z.string().min(8, 'Use at least 8 characters for the password').max(72, 'Password is too long').optional(),
   city: z.string().trim().min(2, 'Enter the city').max(80, 'City is too long'),
   address: z.preprocess(
@@ -700,7 +703,7 @@ export const vendorDriverLoginSchema = z.object({
   ambulanceId: z.string().uuid(),
   driverName: z.string().trim().min(2, 'Enter the driver name').max(80, 'Driver name is too long'),
   driverPhone: indianPhoneSchema,
-  email: z.string().trim().min(1, 'Enter the driver email address').email('Enter a valid email address'),
+  email: emailSchema,
   password: z.string().min(8, 'Use at least 8 characters for the temporary password').max(72, 'Password is too long')
 });
 

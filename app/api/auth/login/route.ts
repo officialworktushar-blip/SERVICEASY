@@ -8,6 +8,7 @@ import {
   type AuthResponder,
   type AuthVendor
 } from '@/lib/auth';
+import { mapAuthError } from '@/lib/auth/auth-errors';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import type { ApprovalStatus, UserRole } from '@/lib/supabase/types';
@@ -293,10 +294,11 @@ export async function POST(request: Request) {
     logLoginFailure('auth.signInWithPassword', null, error, diagnostics);
     const code = typeof error.code === 'string' ? error.code : '';
     const message = typeof error.message === 'string' ? error.message : '';
+    const mapped = mapAuthError(error);
     if (code === 'invalid_credentials' || /invalid login credentials/i.test(message)) {
       return NextResponse.json(
         buildLoginFailure({
-          error: 'Email or password is incorrect.',
+          error: mapped.message,
           code: 'invalid_credentials'
         }),
         { status: 400 }
@@ -305,14 +307,23 @@ export async function POST(request: Request) {
     if (code === 'email_not_confirmed' || /email not confirmed/i.test(message)) {
       return NextResponse.json(
         buildLoginFailure({
-          error: 'Please confirm your email first.',
+          error: mapped.message,
           code: 'email_not_confirmed'
         }),
         { status: 400 }
       );
     }
+    if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') {
+      return NextResponse.json(
+        buildLoginFailure({
+          error: mapped.message,
+          code
+        }),
+        { status: 429 }
+      );
+    }
     return NextResponse.json(
-      buildLoginFailure({ error: 'Login failed, please try again.', code: 'login_failed' }),
+      buildLoginFailure({ error: mapped.message, code: mapped.code ?? 'login_failed' }),
       { status: 500 }
     );
   }
